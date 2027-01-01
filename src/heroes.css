@@ -61,7 +61,7 @@ dialog[data-page='heroes'] #items {
 .ability {
   display: grid;
   align-items: center;
-  grid-template-columns: 36px 86px 1fr 49px;
+  grid-template-columns: 36px 86px 1fr 55px;
   gap: 6px;
   border-top: 1px solid #64807a66;
   padding: 10px 0;
@@ -74,7 +74,21 @@ dialog[data-page='heroes'] #items {
 .ability svg {
   width: 27px;
 }
+.skill-level {
+  display: inline-block;
+  margin-left: 0.6em;
+  color: #ffda83;
+  font-size: 12px;
+}
+.skill-values {
+  display: block;
+  margin-top: 3px;
+  color: var(--tone);
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
 .ability em {
+  white-space: nowrap;
   color: #abcac3;
   font-style: normal;
   text-align: right;
@@ -151,7 +165,7 @@ dialog #items .begin {
   border-radius: 50%;
 }
 .mobile .ability {
-  grid-template-columns: 28px 35px 1fr 37px;
+  grid-template-columns: 28px 35px 1fr 42px;
   font-size: 12px;
   gap: 5px;
 }
@@ -242,7 +256,7 @@ dialog #items .begin {
   padding-right: 145px;
 }
 :lang(en) .ability {
-  grid-template-columns: 34px 78px 1fr 35px;
+  grid-template-columns: 34px 78px 1fr 43px;
   line-height: 1.35;
 }
 :lang(en) #hero-skills button {
@@ -252,7 +266,7 @@ html.mobile:lang(en) #hero-skills button {
   font-size: 11px;
 }
 html.mobile:lang(en) .ability {
-  grid-template-columns: 24px 39px 1fr 27px;
+  grid-template-columns: 24px 39px 1fr 33px;
   gap: 4px;
 }
 html.mobile:lang(en) .ability svg {

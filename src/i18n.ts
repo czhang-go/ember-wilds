@@ -67,18 +67,19 @@ const words: Record<string, string> = {
   星矢: 'Stars',
   '投出旋刃，在落点持续切割 3 秒': 'Throw a blade. It spins and cuts for 3 seconds.',
   指定区域落下三轮箭雨: 'Pick a spot. Arrows rain down 3 times.',
-  '5 秒内移速 +45%，攻击间隔缩短 30%': 'For 5 seconds, run 45% faster and wait 30% less between hits.',
+  '{time} 秒内移速 +45%，攻击间隔缩短 30%':
+    'For {time} seconds, run 45% faster and wait 30% less between hits.',
   '圈内持续降雪 4 秒，伤害并减速 50%':
     'Snow hurts enemies in the circle for 4 seconds. They move at half speed.',
   '向八个方向射出火球，命中后爆炸': 'Shoot 8 fireballs all around you. They burst on hit.',
-  '将一只非首领敌人变成青蛙，打断并禁攻 4 秒':
-    'Turn an enemy into a frog for 4 seconds. It can’t attack. This won’t work on a boss.',
-  '震击周围，眩晕普通敌人 1.6 秒':
-    'Hit the ground. Nearby enemies stop for 1.6 seconds. Bosses keep moving.',
-  '5 秒内受到的伤害降低 65%': 'Take 65% less damage for 5 seconds.',
+  '将一只非首领敌人变成青蛙，打断并禁攻 {time} 秒':
+    'Turn an enemy into a frog for {time} seconds. It can’t attack. This won’t work on a boss.',
+  '震击周围，眩晕普通敌人 {time} 秒':
+    'Hit the ground. Nearby enemies stop for {time} seconds. Bosses keep moving.',
+  '{time} 秒内受到的伤害降低 65%': 'Take 65% less damage for {time} seconds.',
   '随身挥出六轮旋斩，可边走边打': 'Spin and hit 6 times. You can move as you spin.',
-  '治疗圈内自己与同伴，4 秒恢复 48 点生命':
-    'You and your friends in the circle heal 48 life in 4 seconds.',
+  '治疗圈内自己与同伴，4 秒恢复 {heal} 点生命':
+    'You and your friends in the circle heal {heal} life in 4 seconds.',
   '藤蔓缠绕 3 秒，定住普通敌人并造成伤害':
     'Vines hurt enemies and hold them still for 3 seconds. Bosses can still move.',
   向附近至多五个敌人各射出一支追踪箭: 'Shoot up to 5 arrows. Each follows a different enemy.',

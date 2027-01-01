@@ -38,8 +38,11 @@ let active = !!stress,
   clock = 0
 function setup() {
   if (stress) loadScenario(game, stress)
-  else if (loadTrial(game, query.get('trial')))
-    zoomForTrial(tours.has(query.get('trial') ?? '') ? 1.48 : 2.3)
+  else {
+    const trial = query.get('trial')
+    if (loadTrial(game, trial))
+      zoomForTrial(trial === 'skills' ? 1.25 : tours.has(trial ?? '') ? 1.48 : 2.3)
+  }
 }
 setup()
 const meter = monitor(stress)

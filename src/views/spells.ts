@@ -1,4 +1,4 @@
-import { heroes, skills } from '../heroes'
+import { heroes, skills, skillStats } from '../heroes'
 import type { Point } from '../ecs'
 import { clamp, dist, tau, along } from '../math'
 import { inBounds } from '../terrain'
@@ -49,8 +49,8 @@ export function magic(
   }
   for (const f of p.fields) {
     const { kind, age } = f
-    const { color, radius } = skills[kind]
-    const r = kind === 'fire' ? 54 : radius
+    const { color } = skills[kind]
+    const r = f.radius
     const ratio = age / f.duration
     const center = kind === 'wheel' ? along(f.from, f, Math.min(1, age / 0.35)) : f
     at(center, () => {
@@ -188,7 +188,7 @@ export function magic(
     })
   }
   if (p.targeting !== null) {
-    const { range, radius, color } = skills[heroes[p.hero].skills[p.targeting]]
+    const { range, radius, color } = skillStats(heroes[p.hero].skills[p.targeting], p)
     const valid = dist(p, aim) <= range && inBounds(aim.x, aim.y)
     at(p, () => {
       c.setLineDash([10, 7])

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createGame, type Game } from '../src/simulation'
-import { heroes, roster, type Hero } from '../src/heroes'
+import { heroes, roster, skills, skillStats, type Hero } from '../src/heroes'
 import { power } from '../src/combat'
 import { loadTrial } from '../src/scenario'
 function arena(id: Hero) {
@@ -191,4 +191,133 @@ test('switching at camp preserves progression, vehicle trials and active cooldow
   assert.ok(g.read().riding)
   assert.ok(!g.cast(0))
   assert.ok(!g.chooseHero('ranger'))
+})
+
+test('all skills grow from their original values and range, control and cooldown have limits', () => {
+  for (const hero of roster)
+    for (const kind of heroes[hero].skills) {
+      const at = (lv: number) => skillStats(kind, { lv, gun: 1 })
+      const base = at(1),
+        second = at(2),
+        high = at(100)
+      assert.equal(base.range, skills[kind].range)
+      assert.equal(base.radius, skills[kind].radius)
+      assert.equal(base.cd, skills[kind].cd)
+      assert.ok(second.cd < base.cd)
+      assert.equal(high.cd, (base.cd * 6) / 10)
+      if (base.range) assert.ok(second.range > base.range)
+      else assert.equal(high.range, 0)
+      if (kind !== 'haste' && kind !== 'ward') assert.ok(second.radius > base.radius)
+      assert.equal(high.radius, Math.round(base.radius * 1.5))
+      assert.equal(high.range, Math.round(base.range * 1.5))
+      assert.ok(
+        second.damage > base.damage || second.healing > base.healing || second.seconds > base.seconds,
+        kind,
+      )
+      assert.equal(high.seconds, at(11).seconds)
+      assert.ok(high.cd > high.seconds)
+    }
+})
+
+test('kills level up the next cast while an active spell and its cooldown retain their original stats', () => {
+  const g = arena('mage'),
+    { p } = g.read()
+  for (const x of [140, 180]) g.enemy(x, 0).hp = 1
+  assert.ok(g.cast(0, { x: 150, y: 0 }))
+  run(g, 0.05)
+  assert.equal(p.lv, 2)
+  assert.equal(p.fields[0].radius, 142)
+  assert.equal(p.fields[0].damage, 8)
+  assert.ok(p.cooldowns[0] > 12.9)
+  run(g, 13)
+  assert.ok(g.cast(0, { x: 395, y: 0 }))
+  assert.equal(p.cooldowns[0], 12.6)
+  assert.equal(p.fields[0].radius, 148)
+  assert.equal(p.fields[0].damage, 9)
+})
+
+test('level six blizzard uses the expanded cast and hit boundaries, then recharges sooner', () => {
+  const g = arena('mage'),
+    { p } = g.read()
+  p.lv = 6
+  assert.ok(!g.cast(0, { x: 457, y: 0 }))
+  assert.equal(p.cooldowns[0], 0)
+  const near = g.enemy(456, 169),
+    far = g.enemy(456, 171)
+  assert.ok(g.cast(0, { x: 456, y: 0 }))
+  assert.equal(p.cooldowns[0], 11.1)
+  run(g, 0.05)
+  assert.equal(near.hp, 39)
+  assert.equal(far.hp, 52)
+  run(g, 11.1)
+  assert.ok(g.cast(0, p))
+})
+
+test('the skill trial lets one blizzard cover all three wolves and preserves the normal start', () => {
+  const g = createGame()
+  assert.ok(loadTrial(g, 'skills'))
+  const { p, mobs } = g.read()
+  const wolves = mobs.filter((m) => m.type === '兽' && m.y === p.y - 305)
+  assert.equal(wolves.length, 3)
+  assert.equal(p.lv, 6)
+  assert.equal(p.max, 142)
+  assert.ok(g.cast(0, { x: p.x, y: p.y - 305 }))
+  run(g, 0.05)
+  assert.deepEqual(
+    wolves.map((m) => m.hp),
+    [39, 39, 39],
+  )
+  g.start()
+  assert.equal(g.read().p.lv, 1)
+})
+
+test('stronger fireballs travel farther and reach enemies outside the old blast', () => {
+  const g = arena('mage'),
+    { p } = g.read()
+  p.lv = 6
+  const direct = g.enemy(370, 0),
+    splash = g.enemy(347, 60),
+    far = g.enemy(347, 67)
+  for (const m of [direct, splash, far]) m.stunUntil = 3
+  assert.ok(g.cast(1))
+  p.lv = 1
+  run(g, 1)
+  assert.deepEqual([direct.hp, splash.hp, far.hp], [2, 2, 52])
+  assert.equal(p.fireballs.length, 0)
+})
+
+test('level six healing, star arrows, control and personal buffs use the caster level', () => {
+  const g = arena('sage'),
+    { p } = g.read()
+  p.lv = 6
+  p.hp = 1
+  assert.ok(g.cast(0, { x: 178, y: 0 }))
+  run(g, 4.1)
+  assert.equal(p.hp, 89)
+  const target = g.enemy(390, 0)
+  assert.ok(g.cast(2))
+  assert.equal(p.bolts[0].target, target)
+  assert.equal(p.bolts[0].damage, 51)
+  run(g, 0.05)
+  assert.equal(target.hp, target.max)
+  run(g, 1)
+  assert.equal(target.hp, target.max - 51)
+  const mage = arena('mage')
+  mage.read().p.lv = 6
+  const frog = mage.enemy(360, 0)
+  assert.ok(mage.cast(2, frog))
+  assert.equal(frog.frogUntil, 5)
+  const guard = arena('guard')
+  guard.read().p.lv = 6
+  const wolf = guard.enemy(161, 0, '岩炉巨像')
+  assert.ok(guard.cast(0))
+  run(guard, 0.02)
+  assert.ok(wolf.stunUntil! > 2)
+  assert.equal(wolf.hp, 172 - 53)
+  assert.ok(guard.cast(1))
+  assert.equal(guard.read().p.fields.at(-1)?.duration, 6)
+  const ranger = arena('ranger')
+  ranger.read().p.lv = 6
+  assert.ok(ranger.cast(2))
+  assert.equal(ranger.read().p.fields[0].duration, 6)
 })

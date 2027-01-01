@@ -1,3 +1,4 @@
+import { growth } from './combat'
 import { forms, type Game } from './simulation'
 import { dist, randomStream, tau } from './math'
 
@@ -32,6 +33,16 @@ export const tours = new Map([
 // A fresh, opt-in test drive. Use the real recipes and leave the starting inventory intact.
 export function loadTrial(game: Game, key: string | null) {
   const { p, nodes, mobs, bag, helpers } = game.read()
+  if (key === 'skills') {
+    game.chooseHero('mage')
+    p.lv = 6
+    p.max += (p.lv - 1) * growth.hp
+    p.hp = p.max
+    // Remain in hero-switching range while keeping all three wolves below the phone HUD.
+    Object.assign(p, { x: -20, y: -138 })
+    for (const offset of [-155, 0, 155]) game.enemy(p.x + offset, p.y - 305)
+    return true
+  }
   const buy = (name: string) => {
     const entry = game.recipes().find((item) => item.name === name)!
     entry.cost.forEach((n, i) => (bag[i] += n))

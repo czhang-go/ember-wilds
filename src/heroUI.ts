@@ -1,5 +1,14 @@
 import { en, tr } from './i18n'
-import { heroes, roster, skills, skillKeys, swordName, type Hero, type Skill } from './heroes'
+import {
+  heroes,
+  roster,
+  skillStats,
+  healPulses,
+  skillKeys,
+  swordName,
+  type Hero,
+  type Skill,
+} from './heroes'
 import type { Game, Snapshot } from './simulation'
 import { mobile } from './device'
 import './heroes.css'
@@ -42,6 +51,33 @@ function portrait(id: Hero) {
  <path fill="${dark}" d="M19 65 50 76 81 65 74 80 49 92 24 78Z"/>
  <path fill="${h.color}" d="M21 68 50 80 80 68 77 73 50 86 24 73Z"/><path fill="#ffefa6" d="M51 76 57 84 51 92 45 84Z"/></svg>`
 }
+function skillText(key: Skill, p: Snapshot['p']) {
+  const s = skillStats(key, p)
+  const description = tr(s.desc)
+    .replace('{time}', String(s.seconds))
+    .replace('{heal}', String(s.healing * healPulses))
+  const stats: string[] = []
+  const reach = key === 'fire' || key === 'volley' ? s.radius : s.range
+  if (reach) stats.push((en ? 'Range ' : '射程 ') + reach / 10 + ' m')
+  if (key !== 'haste' && key !== 'ward' && key !== 'volley') {
+    const label =
+      key === 'frog'
+        ? en
+          ? 'Aim help '
+          : '选取半径 '
+        : key === 'fire'
+          ? en
+            ? 'Blast '
+            : '爆炸半径 '
+          : en
+            ? 'Radius '
+            : '半径 '
+    stats.push(label + (s.blast || s.radius) / 10 + ' m')
+  }
+  if (s.damage) stats.push(en ? s.damage + ' per hit' : '每击 ' + s.damage)
+  return { ...s, description, detail: stats.join(' · ') }
+}
+
 export function heroSelect(
   dlg: HTMLDialogElement,
   game: Game,
@@ -61,11 +97,12 @@ export function heroSelect(
     const h = heroes[id]
     const current = !initial && id === p.hero
     box.innerHTML = `<section class="hero-details" style="--tint:${h.color}"><b>${tr(h.trait)}</b>
+    ${initial ? '' : `<div class="skill-level">Lv.${p.lv} · ${en ? 'Skills grow as you level up' : '技能随等级提升'}</div>`}
    <div class="attributes">${tr('基础生命')} ${h.hp}　${tr('护甲')} ${h.armor}　${tr(swordName(id))} ${h.sword}　${tr(h.weapon)} ${h.bow}</div>
    ${h.skills
      .map((key, i) => {
-       const s = skills[key]
-       return `<div class="ability" style="--tone:${s.color}">${rune(key)}<strong>${mobile ? '' : skillKeys[i].toUpperCase() + ' '}${tr(s.name)}</strong><span>${tr(s.desc)}</span><em>${s.cd}${en ? 's' : ' 秒'}</em></div>`
+       const s = skillText(key, p)
+       return `<div class="ability" style="--tone:${s.color}">${rune(key)}<strong>${mobile ? '' : skillKeys[i].toUpperCase() + ' '}${tr(s.name)}</strong><span>${s.description}${!initial && s.detail ? `<span class="skill-values">${s.detail}</span>` : ''}</span><em>${s.cd}${en ? 's' : ' 秒'}</em></div>`
      })
      .join('')}</section>
    <small>${tr(initial ? (mobile ? '点技能后点地面或敌人，范围技能可拖动瞄准。' : 'Z / X / C 施放技能，左键选定目标，右键取消。') : '回营火旁下车，等待技能结束并冷却后可换人。保留装备、等级和生命比例。')}</small>
@@ -100,15 +137,19 @@ export function skillBar(act: (k: string) => void) {
     return b
   })
   let hero: Hero | undefined,
+    level = 0,
+    weapon = 0,
     wasEnglish = en
   return ({ p, riding, placing }: Snapshot) => {
     bar.hidden = !!placing || riding
-    if (hero !== p.hero || wasEnglish !== en) {
+    if (hero !== p.hero || level !== p.lv || weapon !== p.gun || wasEnglish !== en) {
+      level = p.lv
+      weapon = p.gun
       wasEnglish = en
       hero = p.hero
       buttons.forEach((b, i) => {
         const key = heroes[p.hero].skills[i],
-          s = skills[key]
+          s = skillText(key, p)
         b.style.setProperty('--tone', s.color)
         b.innerHTML =
           rune(key) +
@@ -119,7 +160,8 @@ export function skillBar(act: (k: string) => void) {
         b.title =
           tr(s.name) +
           ' · ' +
-          tr(s.desc) +
+          s.description +
+          (s.detail ? ' · ' + s.detail : '') +
           (en ? ' · Wait ' + s.cd + ' seconds' : ' · 冷却 ' + s.cd + ' 秒')
         b.setAttribute('aria-label', tr(s.name))
       })

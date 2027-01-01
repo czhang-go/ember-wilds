@@ -1090,6 +1090,8 @@ function hud(state: Snapshot, speed: number, active: boolean) {
                     : tank && dist(p, tank) < 95 && !riding
                       ? (en ? 'F · Drive ' : '按 F 驾驶') + tr(formName(tank))
                       : ''
+  if (!active && trial === 'skills')
+    tip = en ? 'Level 6 · Press Z and click the middle wolf' : '6 级试战 · 按 Z 释放暴雪，点击中间的狼'
   if (p.targeting !== null)
     tip =
       ttl > 0
@@ -1268,6 +1270,8 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean) {
                 : ttl > 0
                   ? note
                   : ''
+  if (!active && trial === 'skills')
+    hint = en ? 'Tap Snow, then tap the middle wolf' : '6 级试战 · 点暴雪，再点中间的狼'
   if (p.targeting !== null)
     hint =
       ttl > 0

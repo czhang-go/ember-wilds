@@ -174,3 +174,21 @@ test('the frame carries a complete late join during a boss wave', () => {
   client.receive(encoder(g)())
   assert.ok(guest.read().over)
 })
+
+test('the host uses the casting guest level and shares the actual radius and cooldown', () => {
+  const host = createGame()
+  host.start('mage')
+  host.join(2, 'mage')
+  const { p, party } = host.read()
+  const guest = party[1]
+  guest.lv = 6
+  command(host, 2, ['skill', 0, pos(guest.x + 445, guest.y)])
+  assert.equal(guest.fields[0].damage, 13)
+  assert.ok(!host.cast(0, pos(p.x + 445, p.y)))
+  const frame = encoder(host)
+  const state = decoder(createGame().read().nodes, 2)(frame())
+  assert.equal(state.p.lv, 6)
+  assert.equal(state.p.fields[0].radius, 170)
+  assert.equal(state.p.cooldowns[0], 11.1)
+  assert.equal(state.party[0].cooldowns[0], 0)
+})

@@ -26,7 +26,7 @@ export const skills = {
     cd: 16,
     range: 0,
     radius: 50,
-    desc: '5 秒内移速 +45%，攻击间隔缩短 30%',
+    desc: '{time} 秒内移速 +45%，攻击间隔缩短 30%',
   },
   ice: {
     name: '暴雪',
@@ -50,7 +50,7 @@ export const skills = {
     cd: 15,
     range: 320,
     radius: 68,
-    desc: '将一只非首领敌人变成青蛙，打断并禁攻 4 秒',
+    desc: '将一只非首领敌人变成青蛙，打断并禁攻 {time} 秒',
   },
   quake: {
     name: '震地',
@@ -58,7 +58,7 @@ export const skills = {
     cd: 9,
     range: 0,
     radius: 142,
-    desc: '震击周围，眩晕普通敌人 1.6 秒',
+    desc: '震击周围，眩晕普通敌人 {time} 秒',
   },
   ward: {
     name: '铁壁',
@@ -66,7 +66,7 @@ export const skills = {
     cd: 18,
     range: 0,
     radius: 56,
-    desc: '5 秒内受到的伤害降低 65%',
+    desc: '{time} 秒内受到的伤害降低 65%',
   },
   spin: {
     name: '旋斩',
@@ -82,7 +82,7 @@ export const skills = {
     cd: 16,
     range: 320,
     radius: 152,
-    desc: '治疗圈内自己与同伴，4 秒恢复 48 点生命',
+    desc: '治疗圈内自己与同伴，4 秒恢复 {heal} 点生命',
   },
   roots: {
     name: '藤牢',
@@ -102,6 +102,47 @@ export const skills = {
   },
 } as const
 export type Skill = keyof typeof skills
+// Damage is per hit, so repeated hits grow more slowly. Keep weapon upgrades additive.
+const hits: Partial<Record<Skill, { base: number; perLevel: number; weaponDivisor: number }>> = {
+  wheel: { base: 9, perLevel: 1, weaponDivisor: 3 },
+  rain: { base: 20, perLevel: 2, weaponDivisor: 2 },
+  ice: { base: 8, perLevel: 1, weaponDivisor: 4 },
+  fire: { base: 35, perLevel: 3, weaponDivisor: 1 },
+  quake: { base: 38, perLevel: 3, weaponDivisor: 1 },
+  spin: { base: 16, perLevel: 1, weaponDivisor: 3 },
+  roots: { base: 6, perLevel: 1, weaponDivisor: 3 },
+  volley: { base: 36, perLevel: 3, weaponDivisor: 1 },
+}
+export const healPulses = 8
+
+// A zero range always means cast from the player, including fire and volley.
+export function skillStats(kind: Skill, p: Pick<Player, 'lv' | 'gun'>) {
+  const base = skills[kind],
+    levels = p.lv - 1,
+    hit = hits[kind]
+  const scale = (r: number) => Math.round((r * (100 + Math.min(50, 4 * levels))) / 100)
+  const extraTime = Math.min(10, levels)
+  return {
+    ...base,
+    range: scale(base.range),
+    radius: scale(base.radius),
+    cd: Math.round((base.cd * (100 - Math.min(40, 3 * levels))) / 10) / 10,
+    damage: hit
+      ? hit.base + levels * hit.perLevel + Math.floor((2 * (p.gun - 1)) / hit.weaponDivisor)
+      : 0,
+    blast: kind === 'fire' ? scale(54) : 0,
+    healing: kind === 'heal' ? 6 + levels : 0,
+    // For buffs and control, grow duration instead of stacking speed or damage reduction.
+    seconds:
+      kind === 'quake'
+        ? (16 + extraTime) / 10
+        : kind === 'frog'
+          ? (20 + extraTime) / 5
+          : kind === 'haste' || kind === 'ward'
+            ? (25 + extraTime) / 5
+            : 0,
+  }
+}
 export const heroes = {
   ranger: {
     name: '烬羽',
@@ -188,9 +229,18 @@ export type Field = Point & {
   duration: number
   pulse: number
   damage: number
+  radius: number
+  healing?: number
+  stun?: number
   from: Point
 }
-export type Fireball = Point & { angle: number; travel: number; damage: number }
+export type Fireball = Point & {
+  angle: number
+  travel: number
+  damage: number
+  reach: number
+  blast: number
+}
 export function abilities(
   p: Player,
   mobs: Mob[],
@@ -201,13 +251,10 @@ export function abilities(
   party: Player[] = [p],
 ) {
   const enemy = (m: Mob) => alive(m) && m.type !== '鹿'
-  function field(kind: Skill, at: Point, duration: number, damage = 0) {
-    p.fields.push({ ...pos(at.x, at.y), kind, duration, from: pos(p.x, p.y), age: 0, pulse: 0, damage })
-  }
   function cast(slot: number, time: number, target?: Point) {
     const kind = heroes[p.hero].skills[slot]
     if (!kind || p.cooldowns[slot] > 0) return false
-    const spec = skills[kind]
+    const spec = skillStats(kind, p)
     if (spec.range && !target) {
       p.targeting = p.targeting === slot ? null : slot
       return false
@@ -217,7 +264,21 @@ export function abilities(
       say('超出施法范围')
       return false
     }
-    const bonus = (p.lv - 1) * 2 + (p.gun - 1) * 2
+    // Snapshot each effect so a level earned mid-cast only changes the next cast.
+    function field(at: Point, duration: number, damage = spec.damage) {
+      p.fields.push({
+        ...pos(at.x, at.y),
+        kind,
+        duration,
+        from: pos(p.x, p.y),
+        age: 0,
+        pulse: 0,
+        radius: spec.radius,
+        damage,
+        healing: spec.healing || undefined,
+        stun: kind === 'quake' ? spec.seconds : undefined,
+      })
+    }
     const clear = (m: Point) => obstruction(p, m, cover) === Infinity
     switch (kind) {
       case 'frog': {
@@ -232,8 +293,8 @@ export function abilities(
         }
         m.cast = undefined
         m.action = undefined
-        m.frogUntil = time + 4
-        field(kind, m, 0.55)
+        m.frogUntil = time + spec.seconds
+        field(m, 0.55)
         break
       }
       case 'fire':
@@ -242,7 +303,9 @@ export function abilities(
             ...pos(p.x, p.y),
             angle: p.angle + (i * tau) / 8,
             travel: 0,
-            damage: 35 + bonus,
+            damage: spec.damage,
+            reach: spec.radius,
+            blast: spec.blast,
           })
         break
       case 'volley': {
@@ -259,10 +322,11 @@ export function abilities(
             ...pos(p.x, p.y),
             z: height(p.x, p.y) + 28,
             target,
-            damage: 36 + bonus,
+            damage: spec.damage,
             star: true,
           })
-        field(kind, p, 0.48)
+        // Only the arrows deal damage. The flash shows the search radius.
+        field(p, 0.48, 0)
         break
       }
       case 'wheel':
@@ -270,29 +334,29 @@ export function abilities(
           say('飞轮路线被挡住了')
           return false
         }
-        field(kind, point, 3.35, 9 + Math.floor(bonus / 3))
+        field(point, 3.35)
         break
       case 'rain':
-        field(kind, point, 1.6, 20 + Math.floor(bonus / 2))
+        field(point, 1.6)
         break
       case 'ice':
-        field(kind, point, 4, 8 + Math.floor(bonus / 4))
+        field(point, 4)
         break
       case 'roots':
-        field(kind, point, 3, 6 + Math.floor(bonus / 3))
+        field(point, 3)
         break
       case 'heal':
-        field(kind, point, 4)
+        field(point, healPulses * 0.5)
         break
       case 'spin':
-        field(kind, p, 2.4, 16 + Math.floor(bonus / 3))
+        field(p, 2.4)
         break
       case 'quake':
-        field(kind, p, 0.65, 38 + bonus)
+        field(p, 0.65)
         break
       case 'ward':
       case 'haste':
-        field(kind, p, 5)
+        field(p, spec.seconds)
         break
     }
     p.cooldowns[slot] = spec.cd
@@ -310,12 +374,12 @@ export function abilities(
       f.age += dt
       const delay = kind === 'wheel' ? 0.35 : kind === 'rain' ? 0.3 : 0
       if (f.age < delay + f.pulse || f.age >= f.duration || (!f.damage && kind !== 'heal')) continue
-      const r = skills[kind].radius
+      const r = f.radius
       f.pulse += kind === 'quake' ? 1 : kind === 'spin' ? 0.4 : kind === 'wheel' ? 0.3 : 0.5
-      if (kind === 'heal') {
+      if (f.healing) {
         for (const o of [...party, ...helpers]) {
           if (dist(o, f) > r) continue
-          o.hp = Math.min(o.max, o.hp + 6)
+          o.hp = Math.min(o.max, o.hp + f.healing)
           o.reviveAt = undefined
         }
         continue
@@ -330,9 +394,9 @@ export function abilities(
         if (kind === 'ice') m.chillUntil = time + 0.56
         if (m.type !== '王') {
           if (kind === 'roots') m.rootUntil = time + 0.52
-          if (kind === 'quake') {
+          if (f.stun) {
             m.cast = undefined
-            m.stunUntil = time + 1.6
+            m.stunUntil = time + f.stun
           }
         }
         hit(m, f.damage)
@@ -341,7 +405,7 @@ export function abilities(
     if (p.fields.length) p.fields = p.fields.filter((f) => f.age < f.duration)
     if (p.fireballs.length)
       p.fireballs = p.fireballs.filter((b) => {
-        const step = dt * 415
+        const step = Math.min(dt * 415, b.reach - b.travel)
         const end = pos(b.x + step * Math.cos(b.angle), b.y + step * Math.sin(b.angle))
         const wall = obstruction(b, end, cover, 5)
         let t = Infinity
@@ -350,10 +414,20 @@ export function abilities(
         b.travel += step
         Object.assign(b, at)
         if ((wall <= 1 && wall <= t) || !inBounds(b.x, b.y)) return false
-        if (t > 1) return b.travel < skills.fire.radius
+        if (t > 1) return b.travel < b.reach
         for (const m of mobs)
-          if (enemy(m) && dist(m, b) <= 54 && obstruction(b, m, cover) === Infinity) hit(m, b.damage)
-        field('fire', b, 0.35)
+          if (enemy(m) && dist(m, b) <= b.blast && obstruction(b, m, cover) === Infinity)
+            hit(m, b.damage)
+        p.fields.push({
+          ...pos(b.x, b.y),
+          kind: 'fire',
+          duration: 0.35,
+          from: pos(p.x, p.y),
+          age: 0,
+          pulse: 0,
+          damage: 0,
+          radius: b.blast,
+        })
         return false
       })
   }
