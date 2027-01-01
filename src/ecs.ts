@@ -16,7 +16,7 @@ export type Cast = {
   ally?: Mob
 }
 export type Structure = '墙' | '塔' | '工厂'
-export type Preview = Point & { type: Structure; valid: boolean; affordable: boolean }
+export type Preview = Point & { type: Structure; valid: boolean; affordable: boolean; row?: Point[] }
 export type Species = '焰尾狐' | '青羽灵' | '紫角兽'
 export type Ally = Species | '采' | '战'
 export type Navigation = {
@@ -46,6 +46,8 @@ export type Entity = Point &
     reviveAt?: number
     alertedUntil?: number
     luredUntil?: number
+    launcher?: number
+    fireLevel?: number
     rageUntil?: number
     recovery?: number
     home?: Point
@@ -91,6 +93,9 @@ export type Building = With<Entity, 'building' | 'hp' | 'max'>
 export type Player = Entity &
   Health & {
     bag: number[]
+    durability: number
+    link?: { seat: number; until: number; range: number }
+    boosted?: boolean
     mana: number
     goldLost?: number
     arsenal: Forged[]

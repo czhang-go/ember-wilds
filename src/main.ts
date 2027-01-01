@@ -716,10 +716,12 @@ function pauseOnBlur() {
 }
 
 canvas.oncontextmenu = (e) => e.preventDefault()
+let wallStart: ReturnType<typeof pick> | undefined
 if (!touch) {
   canvas.onpointermove = pointer
   canvas.onpointerdown = (e) => {
     if (!alive(game.read().p)) return
+    wallStart = undefined
     pointer(e)
     if (e.button === 2) {
       game.cancel()
@@ -737,15 +739,33 @@ if (!touch) {
       return
     }
     active = true
+    if (game.read().placing === '墙') {
+      wallStart = pick(game.read().p)
+      return
+    }
     game.click(game.read().p.targeting !== null ? skillPoint(game.read()) : pick(game.read().p))
   }
-  window.onpointerup = () => {
+  window.onpointercancel = () => {
+    wallStart = undefined
+  }
+  window.onpointerup = (e) => {
+    if (wallStart && !dlg.open && game.read().placing === '墙') {
+      pointer(e)
+      game.wallLine(wallStart, pick(game.read().p))
+    }
+    wallStart = undefined
     input.held = false
     input.keys.e = input.keys[' '] = false
   }
 }
 function paint(state = game.read()) {
-  const preview = touch ? touch.preview(state) : state.placing ? game.preview(pick(state.p)) : null
+  const preview = touch
+    ? touch.preview(state)
+    : state.placing === '墙' && wallStart
+      ? game.wallPreview(wallStart, pick(state.p))
+      : state.placing
+        ? game.preview(pick(state.p))
+        : null
   const info = draw(state, clock, speed, active, preview, tracked, touch?.aim(state))
   touch?.sync(state, preview)
   syncSkills(state)

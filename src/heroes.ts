@@ -2,9 +2,33 @@ import { bossType } from './bosses'
 import type { Point, Mob, Player, Helper } from './ecs'
 import { contact, obstruction, type Cover } from './cover'
 import { pos, along, alive, dist, nearest, tau } from './math'
-import { height, inBounds } from './terrain'
+import { blocked, height, inBounds } from './terrain'
 
 export const skills = {
+  hook: {
+    name: '星链',
+    color: '#ffcb64',
+    cd: 10,
+    range: 480,
+    radius: 55,
+    desc: '勾回队友或非首领敌人，命中敌人使其眩晕',
+  },
+  blink: {
+    name: '闪烁',
+    color: '#66edff',
+    cd: 9,
+    range: 185,
+    radius: 35,
+    desc: '闪到指定空地，短暂提速',
+  },
+  bridge: {
+    name: '同辉',
+    color: '#ff94ee',
+    cd: 20,
+    range: 300,
+    radius: 70,
+    desc: '连接队友并放大强化，跟随队友，距离过远断开',
+  },
   wheel: {
     name: '飞轮',
     color: '#ffbc53',
@@ -135,13 +159,19 @@ export function skillStats(kind: Skill, p: Pick<Player, 'lv' | 'gun'>) {
     healing: kind === 'heal' ? 6 + levels : 0,
     // For buffs and control, grow duration instead of stacking speed or damage reduction.
     seconds:
-      kind === 'quake'
-        ? (16 + extraTime) / 10
-        : kind === 'frog'
-          ? (20 + extraTime) / 5
-          : kind === 'haste' || kind === 'ward'
-            ? (25 + extraTime) / 5
-            : 0,
+      kind === 'hook'
+        ? 0.6 + extraTime * 0.05
+        : kind === 'blink'
+          ? 0.5 + extraTime * 0.05
+          : kind === 'bridge'
+            ? 8 + extraTime * 0.3
+            : kind === 'quake'
+              ? (16 + extraTime) / 10
+              : kind === 'frog'
+                ? (20 + extraTime) / 5
+                : kind === 'haste' || kind === 'ward'
+                  ? (25 + extraTime) / 5
+                  : 0,
   }
 }
 export const heroes = {
@@ -209,6 +239,22 @@ export const heroes = {
     color: '#9af1b6',
     skills: ['heal', 'roots', 'volley'],
   },
+  link: {
+    name: '织星',
+    role: '引星师',
+    trait: '脆弱灵巧，牵引与增幅',
+    hp: 72,
+    speed: 198,
+    armor: 0,
+    sword: 16,
+    bow: 14,
+    reach: 310,
+    delay: 0.45,
+    melee: 0.5,
+    weapon: '星杖',
+    color: '#ff98ec',
+    skills: ['hook', 'blink', 'bridge'],
+  },
 } as const
 export type Hero = keyof typeof heroes
 export const roster = Object.keys(heroes) as Hero[]
@@ -220,7 +266,7 @@ export function equipHero(p: Player, id: Hero) {
   p.max += heroes[id].hp - heroes[p.hero].hp
   p.hp = Math.max(1, Math.round(p.max * ratio))
   p.hero = id
-  p.bow = id === 'mage' || id === 'sage'
+  p.bow = id === 'mage' || id === 'sage' || id === 'link'
   p.aim = p.queue = 0
   p.swing = p.work = null
   p.targeting = null
@@ -251,6 +297,7 @@ export function abilities(
   hit: (m: Mob, n: number) => void,
   say: (s: string) => void,
   party: Player[] = [p],
+  riding: (o: Player) => boolean = () => false,
 ) {
   const enemy = (m: Mob) => alive(m) && m.type !== '鹿'
   function cast(slot: number, time: number, target?: Point) {
@@ -283,6 +330,43 @@ export function abilities(
     }
     const clear = (m: Point) => obstruction(p, m, cover) === Infinity
     switch (kind) {
+      case 'blink':
+        if (blocked(point.x, point.y) || obstruction(point, point, cover, 14) !== Infinity) return false
+        field(point, spec.seconds)
+        Object.assign(p, pos(point.x, point.y), { vx: 0, vy: 0 })
+        break
+      case 'hook':
+      case 'bridge': {
+        const allies = party.filter((a) => a !== p && alive(a) && !riding(a))
+        const targets: (Player | Mob)[] =
+          kind === 'bridge' ? allies : [...allies, ...mobs.filter((m) => enemy(m) && !bossType(m.type))]
+        const target = nearest(
+          point,
+          targets.filter((o) => dist(o, p) <= spec.range && clear(o)),
+          spec.radius,
+        )
+        if (!target) {
+          say('没有可选目标')
+          return false
+        }
+        if (kind === 'bridge') {
+          p.link = { seat: (target as Player).seat, until: time + spec.seconds, range: spec.range }
+        } else {
+          const end = along(p, target, Math.min(1, 46 / Math.max(1, dist(p, target))))
+          if (blocked(end.x, end.y) || obstruction(end, end, cover, 14) !== Infinity) return false
+          field(target, 0.36)
+          Object.assign(target, end)
+          if ('raid' in target) {
+            target.stunUntil = time + spec.seconds
+            target.cast = undefined
+            target.path = target.route = undefined
+          } else {
+            target.vx = target.vy = 0
+            target.work = null
+          }
+        }
+        break
+      }
       case 'frog': {
         const m = nearest(
           point,

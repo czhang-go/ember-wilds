@@ -1,5 +1,20 @@
 // Chinese names are also entity IDs. Translate display text only, never the IDs.
 const words: Record<string, string> = {
+  修复武器: 'Fix weapons',
+  升级营火: 'Grow fire',
+  星链: 'Hook',
+  闪烁: 'Blink',
+  同辉: 'Bond',
+  织星: 'Luma',
+  引星师: 'Star guide',
+  星杖: 'Star wand',
+  '脆弱灵巧，牵引与增幅': 'Quick but weak. Pull and help friends.',
+  没有可选目标: 'Aim at a friend or foe.',
+  '勾回队友或非首领敌人，命中敌人使其眩晕': 'Pull a friend or stun and pull a foe. No bosses.',
+  '闪到指定空地，短暂提速': 'Jump to open land and speed up.',
+  '连接队友并放大强化，跟随队友，距离过远断开':
+    'Make a friend big and strong. Stay close to keep the link.',
+
   工厂: 'Factory',
   建造工厂: 'Build factory',
   妖兽山谷: 'Beast Valley',

@@ -17,5 +17,9 @@ export function weaponName(p: Player, id: Weapon) {
 }
 export function weaponHit(p: Player, id: Weapon) {
   const hit = power(p, ranged(id) ? 'bow' : 'sword')
-  return id === 'axe' ? hit + 20 : id === 'triple' ? Math.round(hit * 0.8) : hit
+  return Math.round(
+    (id === 'axe' ? hit + 20 : id === 'triple' ? Math.round(hit * 0.8) : hit) *
+      (p.durability === 0 ? 0.6 : 1) *
+      (p.boosted ? 1.45 : 1),
+  )
 }

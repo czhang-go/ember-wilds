@@ -15,9 +15,9 @@ function arena(id: Hero) {
 function run(g: Game, t: number) {
   for (let i = 0; i < Math.round(t * 120); i++) g.update(1 / 120)
 }
-test('four original heroes have three distinct skills each and their own basic attack', () => {
+test('five original heroes have three distinct skills each and their own basic attack', () => {
   const all = roster.flatMap((id) => heroes[id].skills)
-  assert.equal(new Set(all).size, 12)
+  assert.equal(new Set(all).size, 15)
   for (const id of roster) {
     const g = arena(id)
     const { p, mobs } = g.read()
@@ -338,4 +338,40 @@ test('mana is spent on success only and refills faster by the fire', () => {
   p.x = 500
   g.update(0.5)
   assert.equal(p.mana, 6)
+})
+
+test('star guide pulls a foe, powers up a friend and breaks the link by blinking out', () => {
+  const g = arena('link'),
+    { p } = g.read()
+  g.join(2, 'guard')
+  const mate = g.read().party[1]
+  Object.assign(mate, { x: -170, y: 0 })
+  g.enemy(150, 0)
+  const m = g.read().mobs[0]
+  g.cast(0, m)
+  assert.ok(m.x < 50 && m.stunUntil)
+  g.cast(2, mate)
+  g.update(0.01)
+  assert.ok(mate.boosted)
+  g.cast(1, { x: 175, y: 0 })
+  g.update(0.01)
+  assert.equal(p.x, 175)
+  assert.ok(!mate.boosted && !p.link)
+})
+test('drag wall stops at budget, fire upgrades and repairs charge the owner', () => {
+  const g = arena('ranger'),
+    { p, base, builds } = g.read()
+  p.bag[0] = 7
+  g.plan('墙')
+  g.wallLine({ x: 105, y: 90 }, { x: 260, y: 90 })
+  assert.equal(builds.length, 2)
+  assert.equal(p.bag[0], 1)
+  p.bag.fill(100)
+  p.durability = 0
+  for (const name of ['升级营火', '修复武器'])
+    g.recipes()
+      .find((r) => r.name === name)!
+      .buy()
+  assert.equal(base.max, 550)
+  assert.equal(p.durability, 100)
 })

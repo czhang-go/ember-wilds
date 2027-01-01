@@ -186,7 +186,7 @@ export function bossAI(
     }
     const distance = dist(m, target)
     m.facing = Math.atan2(target.x - m.x, target.y - m.y)
-    if (m.recovery <= 0 && distance <= (type === '黑炎魔' ? 310 : 360)) {
+    if (m.launcher !== 0 && m.recovery <= 0 && distance <= (type === '黑炎魔' ? 310 : 360)) {
       m.barrage = { at: time, zones: zonesFor(type, m, target), next: 0 }
       m.action = undefined
       return

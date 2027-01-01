@@ -10,6 +10,7 @@ type Command =
   | ['input', string, Point | null, boolean, Point, number?]
   | ['key', string]
   | ['attack', Point]
+  | ['row', Point, Point]
   | ['build', '墙' | '塔' | '工厂', Point]
   | ['upgrade', number, number]
   | ['skill', number, Point?]
@@ -81,6 +82,13 @@ export function command(game: Game, id: number, data: unknown) {
         break
       case 'upgrade':
         if (Number.isSafeInteger(a) && Number.isInteger(b)) game.upgrade(a, b)
+        break
+      case 'row':
+        if (point(a) && point(b)) {
+          game.plan('墙')
+          game.wallLine(coords(a), coords(b))
+          game.cancel()
+        }
         break
       case 'build':
         if ((a === '墙' || a === '塔' || a === '工厂') && point(b)) {
@@ -354,6 +362,10 @@ export function guestController(local: Game, id: number, send: (cmd: Command) =>
     read,
     cast,
     place,
+    wallLine(a, b) {
+      send(['row', coords(a), coords(b)])
+      local.cancel()
+    },
     update: () => {},
     cancel: () => {
       local.cancel()

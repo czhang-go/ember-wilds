@@ -65,6 +65,29 @@ export function magic(
     const r = f.radius
     const ratio = age / f.duration
     const center = kind === 'wheel' ? along(f.from, f, Math.min(1, age / 0.35)) : f
+    if (kind === 'hook') {
+      const a = screen(f.from),
+        b = screen(along(f.from, f, Math.sin(ratio * Math.PI)))
+      c.save()
+      c.strokeStyle = color
+      c.lineWidth = 4
+      c.setLineDash([6, 2])
+      c.beginPath()
+      c.moveTo(a.x, a.y - 15)
+      c.lineTo(b.x, b.y - 15)
+      c.stroke()
+      orb(b.x, b.y - 15, 14, color)
+      c.restore()
+      continue
+    }
+    if (kind === 'blink') {
+      for (const pt of [f.from, f])
+        at(pt, () => {
+          c.globalAlpha = 1 - ratio
+          seal(c, 20 + ratio * 38, pitch, age * 6, color, 6)
+        })
+      continue
+    }
     at(center, () => {
       c.globalAlpha = Math.min(1, (1 - ratio) * 7)
       const wave = Math.sin(Math.PI * ratio)

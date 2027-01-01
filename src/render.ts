@@ -530,6 +530,11 @@ export function draw(
     }
     if ((o.rageUntil ?? 0) > time)
       label(en ? 'Rage' : '狂怒', a.x, a.y - nameHeight(o.type) * zoom - 31, 13, '#ff8750')
+    if (o.launcher) {
+      const y = a.y - nameHeight(o.type) * zoom - 45
+      bar(a.x - 24, y, 48, 5, o.launcher / 240, '#83eaff')
+      label(en ? 'Shoot from 12m+' : '12米外打肩炮', a.x, y - 9, 11, '#83eaff')
+    }
     if (o.leader && o.den !== undefined) {
       const d = dens[o.den],
         rank = ranks[d.tier]
@@ -629,6 +634,26 @@ export function draw(
   magic(c, state, screen, zoom, Y, aim?.point ?? (p.targeting === null ? p : skillPoint(state)), aim)
   for (const actor of state.party) {
     if (!alive(actor)) continue
+    if (actor.link) {
+      const mate = state.party.find((o) => o.seat === actor.link!.seat)
+      if (mate) {
+        const a = screen(actor),
+          b = screen(mate)
+        c.save()
+        c.beginPath()
+        c.moveTo(a.x, a.y - 18)
+        c.lineTo(b.x, b.y - 18)
+        c.strokeStyle = '#fc70d997'
+        c.lineWidth = 7
+        c.stroke()
+        c.strokeStyle = '#fff4df'
+        c.lineWidth = 2
+        c.setLineDash([9, 6])
+        c.lineDashOffset = -time * 48
+        c.stroke()
+        c.restore()
+      }
+    }
     if (actor !== p) {
       const a = screen(actor)
       const x = Math.max(33, Math.min(W - 33, a.x)),
@@ -837,15 +862,33 @@ export function draw(
       c.stroke()
     }
     c.restore()
-    const hint = !preview.affordable
-      ? (en ? 'Need ' : '缺 ') + shortfall(costs[preview.type], state.bag, en)
-      : !validPlacement
-        ? '不可建造'
-        : range
-          ? range === 360
-            ? '高地射程 360'
-            : '射程 280'
-          : '木墙'
+    if (preview.row) {
+      c.save()
+      c.fillStyle = color
+      c.globalAlpha = 0.7
+      for (const pt of preview.row) {
+        const a = screen(pt)
+        c.beginPath()
+        c.ellipse(a.x, a.y, 25 * zoom, 16 * zoom, 0, 0, tau)
+        c.fill()
+      }
+      c.restore()
+    }
+    const hint = preview.row
+      ? (en ? 'Wall × ' : '木墙 × ') +
+        preview.row.length +
+        ' · ' +
+        preview.row.length * costs.墙[0] +
+        (en ? ' wood' : ' 木材')
+      : !preview.affordable
+        ? (en ? 'Need ' : '缺 ') + shortfall(costs[preview.type], state.bag, en)
+        : !validPlacement
+          ? '不可建造'
+          : range
+            ? range === 360
+              ? '高地射程 360'
+              : '射程 280'
+            : '木墙'
     const w = Math.max(106, textWidth(tr(hint), 13) + 16)
     panel(cursor.x - w / 2, cursor.y + 25 * zoom, w, 25, 7)
     label(hint, cursor.x, cursor.y + 25 * zoom + 12, 13, color)

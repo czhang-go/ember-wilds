@@ -78,6 +78,7 @@ export function touchControls(
     utility = find('.utility')
   const { input } = game
   let joystick: number | undefined, trigger: number | undefined
+  let wallStart: Point | undefined
   let anchor: Point | undefined
   const fingers = new Set<number>()
   let multiTouch = false
@@ -135,7 +136,7 @@ export function touchControls(
     fingers.clear()
     multiTouch = false
     input.harvest = undefined
-    anchor = undefined
+    wallStart = anchor = undefined
   }
   stick.onpointerdown = (e) => {
     // A fresh press can take over after an OS gesture swallowed the previous release.
@@ -203,19 +204,20 @@ export function touchControls(
     start()
     if (key === 'gather') game.collect()
     else if (key === 'cancel') {
-      anchor = undefined
+      wallStart = anchor = undefined
       game.cancel()
     } else if (key === 'place') {
       if (!anchor) return
       const type = game.read().placing
-      game.place(anchor)
+      if (wallStart && game.read().placing === '墙') game.wallLine(wallStart, anchor)
+      else game.place(anchor)
       if (!game.read().placing) {
-        anchor = undefined
+        wallStart = anchor = undefined
         if (type === '墙' && game.affordable(costs.墙)) game.plan(type)
       }
     } else {
       if (key === '1' || key === '2') {
-        anchor = undefined
+        wallStart = anchor = undefined
         stopAttack()
       }
       act(key)
@@ -270,6 +272,7 @@ export function touchControls(
     if (e.button !== 0) return
     capture(canvas, e)
     fingers.add(e.pointerId)
+    if (game.read().placing === '墙') wallStart = anchor = pick(game.read().p, pointer(e))
     if (game.read().p.targeting !== null) pointer(e)
     if (fingers.size > 1) multiTouch = true
   }
@@ -290,11 +293,11 @@ export function touchControls(
   canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = release
   function preview(s: Snapshot) {
     if (!s.placing) {
-      anchor = undefined
+      wallStart = anchor = undefined
       return null
     }
     anchor ??= pos(s.p.x + 100, s.p.y - 38)
-    return game.preview(anchor)
+    return wallStart && s.placing === '墙' ? game.wallPreview(wallStart, anchor) : game.preview(anchor)
   }
   function setAction(selector: string, name: string, icon: Icon) {
     name = tr(name)

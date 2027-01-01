@@ -361,6 +361,14 @@ export class RangerView {
     ranger: this.head,
     mage: this.joint('mage', mageHat()),
     guard: this.joint('helm', helm()),
+    link: this.joint(
+      'star',
+      new Sculpt()
+        .block(0xe958b7, 0, 10, 0, 20, 5, 20)
+        .block(0xffdc66, 0, 15, 10, 9, 9, 4, 0.78)
+        .block(0xff89ce, 10, 15, 0, 4, 15, 5, -0.5)
+        .block(0xff89ce, -10, 15, 0, 4, 15, 5, 0.5),
+    ),
     sage: this.joint('leaves', wreath()),
   }
   private plate = this.joint('plate', mantle(true))
@@ -473,9 +481,10 @@ export class RangerView {
     this.mesh.visible = !riding
     if (riding) return
     const heavy = p.hero === 'guard',
-      mage = p.hero === 'mage',
+      mage = p.hero === 'mage' || p.hero === 'link',
       sage = p.hero === 'sage'
     this.mesh.scale.set(heavy ? 1.23 : 1, heavy ? 1.12 : 1, heavy ? 1.17 : 1)
+    if (p.boosted) this.mesh.scale.multiplyScalar(1.4)
     const sw = p.swing,
       work = p.work?.ready ? p.work : null
     const angle = PI / 2 - (sw?.angle ?? p.angle)

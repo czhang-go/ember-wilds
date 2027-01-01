@@ -57,7 +57,7 @@ export function gearPanel(p: Player, riding: boolean) {
     return slot(id, weaponName(p, id), detail, owned, id)
   }
   const armor = p.armor + h.armor + armorBonus(p)
-  return `<div class="gear-summary">${tr(h.name)} · Lv.${p.lv}　${tr('护甲')} ${armor}　${en ? 'Weapons' : '武器'} Lv.${p.gun}</div>
+  return `<div class="gear-summary">${tr(h.name)} · Lv.${p.lv}　${tr('护甲')} ${armor}　${en ? 'Weapons' : '武器'} Lv.${p.gun} · ${en ? 'Wear left' : '耐久'} ${p.durability}%</div>
     <ul class="gear-grid">${weapon('blade')}${weapon('shot')}
     ${slot('armor', en ? 'Body armor' : '身甲', p.armor ? tr('护甲') + ' +' + p.armor : en ? 'Buy in Shop' : '工坊购买', p.armor > 0)}
     ${forged.map(weapon).join('')}

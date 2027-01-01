@@ -15,6 +15,9 @@ import { mobile } from './device'
 import './heroes.css'
 
 const marks: Record<Skill, string> = {
+  hook: 'M2 22 15 9Q22 3 21 12T10 14L10 18M4 14 10 20',
+  blink: 'M3 6 9 12 3 18M12 4 21 12 12 20',
+  bridge: 'M2 14Q12 -4 22 14M2 20Q12 2 22 20M12 9V22',
   wheel: 'M12 3a9 9 0 1 1-9 9 9 9 0 0 1 9-9M12 8l3 4-3 4-3-4zM4 9 1 7m15-3 2-3m2 14 3 2M9 20l-2 3',
   rain: 'M9 2 3 16m0-6v6l4-3M16 4 9 21m0-6v6l5-3M22 4l-5 12m0-5v5l4-3',
   haste: 'M2 9h12a3 3 0 1 0-3-3M3 13h15a3 3 0 1 0-2-5M6 17h7a3 3 0 1 1-3 3',
@@ -34,8 +37,15 @@ const rune = (id: Skill) =>
 // Portraits share their silhouette and colours with the field equipment.
 function portrait(id: Hero) {
   const h = heroes[id]
-  const dark = { ranger: '#89381e', mage: '#423b90', sage: '#175445', guard: '#4d6075' }[id]
+  const dark = {
+    link: '#932376',
+    ranger: '#89381e',
+    mage: '#423b90',
+    sage: '#175445',
+    guard: '#4d6075',
+  }[id]
   const crowns = {
+    link: '<path fill="#ff93e6" d="M12 15L30 31 50 5 70 31 88 15 79 48 50 34 21 48Z"/><path fill="#ffea9c" d="M50 20L60 32 50 44 40 32Z"/>',
     ranger:
       '<path fill="#e26817" d="M19 66Q8 42 30 16L59 4Q94 19 82 68L75 56 70 33 52 21 30 32Z"/><path fill="#ffbe50" d="M20 67 25 31 55 15 74 31 80 69 68 36 52 24 31 35Z"/><path fill="#243148" d="M28 52 51 60 74 51 71 72 47 86 29 72Z"/>',
     mage: '<path fill="#c8e7ff" d="M19 81 23 36 43 17 77 30 85 84 68 71 72 52 62 35Q54 45 35 46L47 35 26 46 31 70Z"/><path fill="#47439d" d="M4 40 21 31 37 6 76 1 63 16 78 30 97 41 54 35Z"/><path fill="#80dfee" d="M18 34 26 27 70 24 84 35 56 30Z"/><path fill="#fff" d="M53 19 60 28 53 38 46 28Z"/>',

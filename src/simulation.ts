@@ -140,6 +140,7 @@ export function createGame(rollLoot: () => number = Math.random) {
               ? 42 + round * 9
               : 52
     const m: Mob = {
+      ...(type === '机械皇帝' ? { launcher: 240 } : {}),
       flash: 0,
       x,
       y,
@@ -175,6 +176,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     const p: Player = {
       seat,
       mana: 100,
+      durability: 100,
       bag: [12, 8, 12, 1, 0],
       arsenal: [],
       meleeWeapon: 'blade',
@@ -222,7 +224,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     return {
       p: actor,
       input: controls,
-      spells: abilities(actor, mobs, helpers, cover, hit, say, party),
+      spells: abilities(actor, mobs, helpers, cover, hit, say, party, (o) => driver === o),
       placing: null as Structure | null,
       notice: '',
       noticeEn: '',
@@ -285,7 +287,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     helpers = ecs.helpers
     p = makePlayer(hero, 1)
     party.push(p)
-    spells = abilities(p, mobs, helpers, cover, hit, say, party)
+    spells = abilities(p, mobs, helpers, cover, hit, say, party, (o) => driver === o)
     base = { type: '营火', x: 0, y: 0, hp: 400, max: 400 }
     world.add(p)
     world.add(base)
@@ -411,6 +413,13 @@ export function createGame(rollLoot: () => number = Math.random) {
   function hit(m: Mob, n: number, source: DamageSource = 'player') {
     if (m.hp <= 0) return
     const dealt = incomingDamage(m, n)
+    if (m.launcher && source === 'player' && dist(p, m) > 120) {
+      m.launcher = Math.max(0, m.launcher - dealt)
+      if (!m.launcher) {
+        m.barrage = undefined
+        say('肩炮已击破！', 'Missiles down!')
+      }
+    }
     m.hp -= dealt
     if (wildBoss(m.type) && !m.raid) m.rageUntil = time + 8
     if (!m.raid && m.type !== '鹿' && (source === 'player' || source === 'drone'))
@@ -714,6 +723,8 @@ export function createGame(rollLoot: () => number = Math.random) {
       p.swing = { angle: p.angle, t: 0, sign: p.combo, damage: weaponHit(p, p.meleeWeapon) }
       p.cd = hero.melee * speed * (axe ? 1.65 : spear ? 1.15 : 1)
     }
+    if (p.durability > 0 && --p.durability === 0)
+      say('武器磨损，伤害降低 40%，请到工坊修复', 'Worn out! Fix weapons at the shop.')
   }
   function damage(t: Entity & Health, n: number, ranged = false) {
     if (!alive(t)) return
@@ -736,6 +747,7 @@ export function createGame(rollLoot: () => number = Math.random) {
             1,
             Math.ceil(
               Math.max(2, n - victim.armor - heroes[victim.hero].armor - armorBonus(victim)) *
+                (victim.boosted ? 0.75 : 1) *
                 (victim.fields.some((f) => f.kind === 'ward') ? 0.35 : 1),
             ),
           )
@@ -904,7 +916,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     p.vy += (dy / length - p.vy) * ease
     let speedNow = (machine ? driveSpeed(machine) : heroes[p.hero].speed) * Math.hypot(p.vx, p.vy)
     if (!machine && p.relics.includes('boots')) speedNow *= 1.18
-    if (!machine && p.fields.some((f) => f.kind === 'haste')) speedNow *= 1.45
+    if (!machine && p.fields.some((f) => f.kind === 'haste' || f.kind === 'blink')) speedNow *= 1.45
     if ((p.slowedUntil ?? 0) > time) speedNow *= 0.58
     if (speedNow > 2)
       move(
@@ -917,7 +929,7 @@ export function createGame(rollLoot: () => number = Math.random) {
   }
   function playerSystem(dt: number) {
     const { keys, held } = input
-    p.mana = Math.min(100, p.mana + dt * (dist(p, base) <= 165 ? 10 : 2))
+    p.mana = Math.min(100, p.mana + dt * (dist(p, base) <= 165 + 35 * (base.fireLevel ?? 0) ? 10 : 2))
     const dx = input.stick?.x ?? Number(!!keys.d) - Number(!!keys.a),
       dy = input.stick?.y ?? Number(!!keys.s) - Number(!!keys.w)
     const machine = driver === p ? tank : null
@@ -1057,6 +1069,23 @@ export function createGame(rollLoot: () => number = Math.random) {
     if (over) return
     for (const actor of party) if (!alive(actor) && actor.reviveAt === undefined) down(actor)
     environmentSystem(dt)
+    for (const a of party) a.boosted = false
+    for (const a of party) {
+      const l = a.link
+      if (!l) continue
+      const b = party.find((o) => o.seat === l.seat)
+      if (
+        !b ||
+        !alive(a) ||
+        !alive(b) ||
+        a === driver ||
+        b === driver ||
+        time >= l.until ||
+        dist(a, b) > l.range
+      )
+        delete a.link
+      else b.boosted = true
+    }
     spells.update(dt, time)
     if (alive(p)) playerSystem(dt)
     for (const id of guests.keys())
@@ -1117,6 +1146,40 @@ export function createGame(rollLoot: () => number = Math.random) {
     }
     const enough = affordable(costs[placing])
     return { ...o, type: placing, valid: enough && valid(o), affordable: enough }
+  }
+  function wallPreview(from: Point, to: Point): Preview | null {
+    if (placing !== '墙') return null
+    const start = preview(from)!
+    if (!start.valid) return start
+    const row = [pos(start.x, start.y)]
+    const angle = (Math.round((Math.atan2(to.y - start.y, to.x - start.x) * 8) / tau) * tau) / 8
+    const steps = Math.min(Math.round(dist(start, to) / 56) + 1, Math.floor(p.bag[0] / costs.墙[0]), 11)
+    while (row.length < steps) {
+      const prev = row[row.length - 1]
+      const next = pos(prev.x + 56 * Math.cos(angle), prev.y + 56 * Math.sin(angle))
+      if (!valid(next) || Math.abs(height(next.x, next.y) - height(prev.x, prev.y)) > 6) break
+      row.push(next)
+    }
+    return { ...start, row }
+  }
+  function wallLine(from: Point, to: Point) {
+    if (over || !alive(p) || placing !== '墙') return
+    const row = wallPreview(from, to)?.row
+    if (!row) return place(from)
+    if (!pay(costs.墙.map((n) => n * row.length))) return
+    for (const o of row)
+      world.add({
+        ...o,
+        type: '墙',
+        building: true,
+        siteId: ++serial,
+        owner: p.seat,
+        cd: 0,
+        hp: 180,
+        max: 180,
+      })
+    placing = null
+    say('木墙 × ' + row.length, 'Walls × ' + row.length)
   }
   function place(at: Point) {
     if (!alive(p)) return
@@ -1405,6 +1468,33 @@ export function createGame(rollLoot: () => number = Math.random) {
       }
     }
 
+    const tier = (base.fireLevel ?? 0) + 1
+    recipe(
+      '修复武器',
+      price(3, 3),
+      en ? 'Restore both weapons' : '恢复两把武器耐久',
+      () => {
+        p.durability = 100
+      },
+      p.durability >= 100,
+    )
+    recipe(
+      '升级营火',
+      price(16 * tier, 10 * tier, 4 * tier),
+      tier > 3
+        ? en
+          ? 'Max level'
+          : '已满级'
+        : (en ? 'Near fire · +150 life, +3.5m mana zone' : '靠近营火 · 生命 +150，回魔范围 +3.5米') +
+            ' · Lv.' +
+            tier,
+      () => {
+        base.fireLevel = tier
+        base.max += 150
+        base.hp += 150
+      },
+      tier > 3 || dist(p, base) > 165,
+    )
     recipe('出售物资', price(16, 12), '换取 6 金币', () => {
       p.bag[2] += 6
     })
@@ -1633,6 +1723,8 @@ export function createGame(rollLoot: () => number = Math.random) {
     place,
     valid,
     preview,
+    wallPreview,
+    wallLine,
     affordable,
     day,
     countdown,
