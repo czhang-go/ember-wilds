@@ -1,3 +1,4 @@
+import { halo, seal, shard, sparks, sweep } from './radiance'
 import { heroes, skills, skillStats } from '../heroes'
 import type { Point } from '../ecs'
 import { clamp, dist, tau, along } from '../math'
@@ -55,10 +56,85 @@ export function magic(
     const center = kind === 'wheel' ? along(f.from, f, Math.min(1, age / 0.35)) : f
     at(center, () => {
       c.globalAlpha = Math.min(1, (1 - ratio) * 7)
+      const wave = Math.sin(Math.PI * ratio)
+      const pulse = age % (kind === 'wheel' ? 0.3 : kind === 'spin' ? 0.4 : 0.5)
+      const { sin, cos, PI } = Math
+      if (kind === 'ice' || kind === 'heal' || kind === 'roots' || kind === 'rain') {
+        c.save()
+        c.globalAlpha *= 0.52 + 0.26 * cos((pulse * tau) / 0.5)
+        seal(c, r, pitch, age * (kind === 'ice' ? 0.62 : -0.4), color, kind === 'ice' ? 6 : 10)
+        c.scale(1, pitch)
+        halo(c, 0, 0, r, color, 0.19)
+        for (let i = 0; i < 3; i++)
+          sweep(c, r * (0.76 + pulse * 0.4), age * 3 + (i * tau) / 3, 1.8, 7, color + '80')
+        c.restore()
+      }
+      if (kind === 'ice') {
+        for (let i = 0; i < 12; i++) {
+          const a = i * 2.4,
+            h = Math.max(0, sin(age * 4 - i)) * Math.min(1, age * 4)
+          const x = cos(a) * r * 0.85,
+            y = sin(a) * r * pitch * 0.85
+          shard(c, x, y, 9 * h, 56 * h, -0.38 * cos(a), '#1384d0', '#beffff')
+          halo(c, x, y - 24 * h, 19 * h, color, 0.7)
+        }
+      }
       const burst = kind === 'fire' || kind === 'quake' || kind === 'frog' || kind === 'volley'
       if (burst) {
         c.globalAlpha *= 1 - ratio
         ring(r * Math.sqrt(ratio), color, color + '56', age)
+        if (kind === 'quake') {
+          for (let i = 0; i < 12; i++) {
+            const a = (i * tau) / 12
+            c.save()
+            c.scale(1, pitch)
+            c.rotate(a)
+            c.beginPath()
+            for (let j = 0; j < 7; j++)
+              c.lineTo((r * Math.sqrt(ratio) * (j + 1)) / 7, sin(j * 4 + i) * 8)
+            c.lineWidth = 8
+            c.strokeStyle = '#7d3522'
+            c.stroke()
+            c.lineWidth = 3
+            c.strokeStyle = '#ffed99'
+            c.stroke()
+            c.restore()
+            shard(
+              c,
+              cos(a) * r * 0.83,
+              sin(a) * r * 0.83 * pitch,
+              12 * wave,
+              48 * wave,
+              -cos(a) * 0.45,
+              '#854937',
+              '#ffc365',
+            )
+          }
+        } else if (kind === 'fire') {
+          for (let i = 0; i < 9; i++) {
+            const a = i * 2.4
+            halo(
+              c,
+              cos(a) * r * ratio,
+              sin(a) * r * ratio * pitch - wave * (15 + i * 5),
+              r * 0.56,
+              '#ff5317',
+              0.85,
+            )
+          }
+        } else {
+          seal(c, r * Math.sqrt(ratio), pitch, age * 3, color, kind === 'frog' ? 5 : 10)
+          if (kind === 'frog')
+            for (let i = 0; i < 9; i++) {
+              const a = i * 2.4 + age * 6
+              c.strokeStyle = '#eaffcb'
+              c.beginPath()
+              c.arc(cos(a) * r * 0.68, sin(a) * r * pitch - 95 * ratio, 5 + i * 0.8, 0, tau)
+              c.stroke()
+            }
+        }
+        sparks(c, r, ratio, color, pitch)
+        halo(c, 0, -20, 70 * wave, color, 0.8)
         for (let i = 0; i < 14; i++) {
           const a = (i * tau) / 14
           orb(
@@ -74,6 +150,11 @@ export function magic(
         c.translate(0, -24)
         c.scale(1, pitch)
         c.rotate(age * 12)
+        for (let i = 0; i < 3; i++) {
+          sweep(c, r, (i * tau) / 3, 1.95, 14 + 9 * sin((PI * pulse) / 0.4), color + 'da')
+          sweep(c, r * 0.84, (i * tau) / 3 + 0.25, 1.6, 6, '#fffab0ab')
+        }
+        sparks(c, r, pulse / 0.35, color, 1, 9)
         for (let i = 0; i < 6; i++) {
           c.rotate(tau / 6)
           c.fillStyle = i % 2 ? color : '#fff3c0'
@@ -93,6 +174,32 @@ export function magic(
       }
       if (kind === 'haste' || kind === 'ward') {
         c.translate(0, -29)
+        if (kind === 'ward') {
+          for (let i = 0; i < 9; i++) {
+            const a = (i * tau) / 9 + age * 1.7,
+              x = cos(a) * 50,
+              y = sin(a) * pitch * 48
+            c.save()
+            c.translate(x, y)
+            c.scale(0.28 + 0.72 * Math.abs(sin(a)), 1)
+            c.beginPath()
+            for (let j = 0; j < 6; j++) c.lineTo(18 * sin((j * PI) / 3), 20 * cos((j * PI) / 3))
+            c.closePath()
+            c.strokeStyle = color
+            c.fillStyle = '#49baff33'
+            c.fill()
+            c.stroke()
+            c.restore()
+          }
+        } else {
+          c.save()
+          c.scale(1, pitch)
+          for (let j = 0; j < 4; j++) {
+            c.translate(0, -8)
+            sweep(c, 48 - j * 4, age * 10 + j * 2, 3.5, 7, color + 'ad')
+          }
+          c.restore()
+        }
         if (kind === 'ward') {
           c.fillStyle = '#77ddfa28'
           c.strokeStyle = color
@@ -128,9 +235,18 @@ export function magic(
           c.lineTo(dx + (rain ? 11 : 2), dy - (rain ? 25 : 7))
           c.stroke()
           c.fillStyle = 'white'
-          c.fillRect(dx - 2, dy - 2, 4, 4)
+          if (rain) {
+            shard(c, dx, dy, 4, 12, -2.73, '#ffc24b')
+            halo(c, dx, dy, 11, color, 0.6)
+          } else if (i % 4 === 0) {
+            shard(c, dx, dy, 3, 13, age * 3 + i, color)
+            shard(c, dx, dy, 2, 10, age * 3 + i + PI / 2, color)
+          } else c.fillRect(dx - 2, dy - 2, 4, 4)
           if (u < 0.08) orb(x, y, 12, color)
         } else if (roots) {
+          const tip = x + sin(age * 5 + i) * 8
+          for (const side of [-1, 1])
+            shard(c, tip + side * 6, y - 40, 6, 19, side * 1.1, '#519b36', color)
           c.strokeStyle = '#89be46'
           c.lineWidth = 5
           c.beginPath()
@@ -139,6 +255,19 @@ export function magic(
           c.stroke()
           orb(x + Math.sin(age * 5 + i) * 8, y - 45, 8, color)
         } else {
+          if (i % 2 === 0) {
+            const a = i * 2.4 + age
+            shard(
+              c,
+              cos(a) * r * 0.72,
+              sin(a) * r * 0.72 * pitch - u * 90,
+              5,
+              16,
+              cos(a) * 1.8,
+              '#36e5a5',
+              '#fff4a2',
+            )
+          }
           c.fillStyle = '#bcffce'
           c.fillRect(x - 2, y - u * 70 - 8, 4, 16)
           c.fillRect(x - 8, y - u * 70 - 2, 16, 4)
@@ -149,6 +278,24 @@ export function magic(
   }
   for (const b of p.fireballs)
     at(b, () => {
+      c.save()
+      c.translate(0, -20)
+      c.rotate(Math.atan2(pitch * Math.sin(b.angle), Math.cos(b.angle)))
+      for (let i = 0; i < 7; i++) {
+        const t = (time * 3 + i / 7) % 1
+        shard(
+          c,
+          -t * 62,
+          Math.sin(time * 21 + i) * 12 * t,
+          5 * (1 - t),
+          23 * (1 - t),
+          -Math.PI / 2,
+          '#ff4822',
+          '#fff39a',
+        )
+      }
+      halo(c, 0, 0, 32, '#ff4822')
+      c.restore()
       for (let j = 4; j >= 0; j--)
         orb(
           -j * 8 * Math.cos(b.angle),
