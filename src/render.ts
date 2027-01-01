@@ -725,6 +725,52 @@ export function draw(
       })
     }
   }
+  for (const pet of helpers) {
+    const cast = pet.petCast
+    if (!cast || time - cast.at > 0.68 || pet.reviveAt) continue
+    const a = screen(pet),
+      b = screen(cast),
+      u = (time - cast.at) / 0.68
+    const fire = pet.type === '焰尾狐',
+      horn = pet.type === '紫角兽'
+    const tone = fire ? '#ff893b' : horn ? '#cf87ff' : '#59ffcf'
+    c.save()
+    c.globalCompositeOperation = 'lighter'
+    for (let j = 0; j < 3; j++)
+      for (let k = 0; k < 7; k++) {
+        const t = (u - k * 0.017 - j * 0.03) * 2.5
+        if (t < 0 || t > 1) continue
+        const bow = Math.sin(Math.PI * t) * zoom
+        const x = a.x + (b.x - a.x) * t + bow * (j - 1) * 32
+        const y =
+          a.y +
+          (b.y - a.y) * t -
+          zoom * (32 - 14 * t) -
+          bow * (fire ? 65 : horn ? 18 + 26 * j : 44 + 15 * Math.sin(t * 10 + j))
+        c.globalAlpha = 1 - k / 7
+        glow(x, y, (16 - k) * zoom, tone)
+        oval(x, y, 3 * zoom, 4 * zoom, '#fff9dd')
+      }
+    if (u > 0.39) {
+      const t = (u - 0.39) / 0.61
+      c.globalAlpha = 1 - t
+      const r = (fire ? 93 : 45) * Math.sqrt(t) * zoom
+      c.beginPath()
+      c.ellipse(b.x, b.y, r, r * Y, 0, 0, tau)
+      c.strokeStyle = tone
+      c.lineWidth = 3
+      c.stroke()
+      for (let j = 0; j < 10; j++) {
+        const angle = (tau * j) / 10 + t,
+          x = b.x + Math.cos(angle) * r,
+          y = b.y + Math.sin(angle) * r * Y
+        if (horn) poly(tone, x - 5, y, x + 5, y, x, y - 54 * zoom * Math.sin(t * Math.PI))
+        else if (cast.heal) label('+', x, y - 44 * t, 18, tone)
+        else glow(x, y - zoom * 36 * t, zoom * 16, tone)
+      }
+    }
+    c.restore()
+  }
   const colors = { player: '#ffdf8e', enemy: '#ff8875', drone: '#71eaff', ally: '#d6fdc4' }
   for (let f of fx) {
     if (Math.abs(f.x - p.x) * zoom > W / 2 + 650 * zoom) continue
@@ -761,24 +807,6 @@ export function draw(
       continue
     }
     let b = screen(f.end)
-    if (['#ffa958', '#d591ff', '#6efecf', '#66ffe1'].includes(f.color)) {
-      const u = 1 - f.life / 0.14,
-        x = b.x,
-        y = b.y - 15 * zoom
-      if (f.color === '#ffa958') {
-        glow(x, y, zoom * (14 + 60 * u), '#ff7e2799')
-        c.beginPath()
-        c.ellipse(x, b.y, 95 * u * zoom, 95 * u * zoom * Y, 0, 0, tau)
-        c.strokeStyle = f.color
-        c.stroke()
-      } else if (f.color === '#d591ff') {
-        for (const d of [-1, 1]) line(x + d * u * 24, y - 26, x - d * u * 24, y + 23, f.color, 3)
-      } else {
-        const yy = y - u * 32
-        line(x - 8, yy, x + 8, yy, f.color, 4)
-        line(x, yy - 8, x, yy + 8, f.color, 4)
-      }
-    }
     if (f.tower) {
       const start = a.y - 86 * vertical * zoom
       const dx = b.x - a.x,

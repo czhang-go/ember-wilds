@@ -1,6 +1,6 @@
 import type { SkillAim } from '../skillStick'
 import { halo, seal, shard, sparks, sweep } from './radiance'
-import { heroes, skills, skillStats } from '../heroes'
+import { hookFlight, reelProgress, heroes, skills, skillStats } from '../heroes'
 import type { Point } from '../ecs'
 import { clamp, dist, tau, along } from '../math'
 import { inBounds } from '../terrain'
@@ -67,13 +67,7 @@ export function magic(
     const center = kind === 'wheel' ? along(f.from, f, Math.min(1, age / 0.35)) : f
     if (kind === 'hook') {
       const a = screen(f.from),
-        b = screen(
-          along(
-            f.from,
-            f,
-            age < 0.14 ? age / 0.14 : 1 - ((age - 0.14) / 0.22) ** 2 * (3 - (2 * (age - 0.14)) / 0.22),
-          ),
-        )
+        b = screen(along(f.from, f, age < hookFlight ? age / hookFlight : 1 - reelProgress(age)))
       c.save()
       c.strokeStyle = color
       c.lineWidth = 4

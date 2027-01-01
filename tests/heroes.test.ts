@@ -350,9 +350,9 @@ test('star guide pulls a foe, powers up a friend and breaks the link by blinking
   const m = g.read().mobs[0]
   g.cast(0, m)
   assert.equal(m.x, 150)
-  run(g, 0.25)
+  run(g, 0.5)
   assert.ok(m.x > 50 && m.x < 150)
-  run(g, 0.12)
+  run(g, 0.34)
   assert.ok(m.x < 50 && m.stunUntil)
   g.cast(2, mate)
   g.update(0.01)

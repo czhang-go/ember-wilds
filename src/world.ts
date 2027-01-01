@@ -115,7 +115,7 @@ export class World {
   private place(o: Point, heading = 0, s = 1, h = 0) {
     const r = this.root
     r.position.set(o.x, h + height(o.x, o.y), o.y)
-    r.rotation.y = heading
+    r.rotation.set(0, heading, 0)
     r.scale.setScalar(s)
     r.updateMatrix()
   }
@@ -282,7 +282,17 @@ export class World {
     this.machines.render(tank, helpers, t, time, dt)
     for (const o of helpers) {
       if (o.type === '采' || o.type === '战') continue
-      this.place(o, 0, 1, o.reviveAt ? 12 : 28 + sin(t * 5 + o.x * 0.01) * 4)
+      const flight = o.glide ?? 0
+      const strike = o.petCast ? Math.max(0, 1 - (time - o.petCast.at) / 0.42) : 0
+      this.place(
+        o,
+        o.facing ?? 0,
+        1,
+        o.reviveAt ? 12 : 28 + sin(t * 5 + o.x * 0.01) * 4 + 5 * flight + 8 * Math.sin(Math.PI * strike),
+      )
+      this.root.rotation.x = 0.28 * flight - 0.45 * Math.sin(Math.PI * strike)
+      this.root.rotation.z = 0.08 * sin(t * 4)
+      this.root.updateMatrix()
       const color: Record<string, number> = {
         焰尾狐: 0xff642c,
         紫角兽: 0xc47cff,

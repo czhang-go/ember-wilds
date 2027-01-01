@@ -70,11 +70,20 @@ export function unitSystems(
     for (const b of helpers) {
       if (b.reviveAt || b.harvester || b.scout) continue
       const target = b.follow === false ? base : owner(b)
-      if (dist(b, target) > 500) Object.assign(b, { x: target.x, y: target.y })
-      else if (dist(b, target) > 66) travel(b, target, dt * 285, time, true)
+      const x = b.x,
+        y = b.y,
+        d = dist(b, target)
+      if (d > 500) Object.assign(b, { x: target.x, y: target.y })
+      else if (d > 60) travel(b, target, dt * Math.min(320, (d - 60) * 6), time, true)
+      const flying = Math.hypot(b.x - x, b.y - y) > dt * 12
+      const aim = b.petCast && time - b.petCast.at < 0.52 ? b.petCast : flying ? b : target
+      const heading = Math.atan2(aim.x - x, aim.y - y),
+        a = b.facing ?? heading
+      b.facing = a + Math.atan2(Math.sin(heading - a), Math.cos(heading - a)) * (1 - Math.exp(-dt * 13))
+      b.glide = ((b.glide ?? 0) - (flying ? 1 : 0)) * Math.exp(-dt * 8) + (flying ? 1 : 0)
     }
   }
-  function healingSystem(dt: number) {
+  function healingSystem(dt: number, time: number) {
     for (const b of ecs.healers) {
       if (b.reviveAt) continue
       const p = owner(b)
@@ -82,7 +91,7 @@ export function unitSystems(
       if (alive(p) && b.healing <= 0 && dist(p, b) < 130) {
         p.hp = Math.min(p.max, p.hp + 5)
         b.healing = 4
-        beam(b, p, '#6efecf')
+        b.petCast = { x: p.x, y: p.y, at: time, heal: true }
       }
     }
   }
@@ -108,19 +117,10 @@ export function unitSystems(
       if (b.type === '紫角兽' && !victim.leader && victim.type !== '王' && !wildBoss(victim.type))
         victim.stunUntil = Math.max(victim.stunUntil ?? 0, time + 0.36)
       if (b.tower === 0) victim.chillUntil = Math.max(victim.chillUntil ?? 0, time + 2)
-      beam(
-        b,
-        victim,
-        b.tower !== undefined
-          ? towers[b.tower].color
-          : b.type === '青羽灵'
-            ? '#66ffe1'
-            : b.type === '紫角兽'
-              ? '#d591ff'
-              : b.follow !== undefined
-                ? '#ffa958'
-                : '#8ce8fa',
-      )
+      if (b.follow !== undefined) {
+        if (!b.petCast?.heal || time - b.petCast.at > 0.55)
+          b.petCast = { x: victim.x, y: victim.y, at: time, heal: false }
+      } else beam(b, victim, b.tower !== undefined ? towers[b.tower].color : '#8ce8fa')
       if (weapon.splash)
         for (const other of mobs)
           if (
@@ -287,7 +287,7 @@ export function unitSystems(
     for (const o of ecs.cooldowns) o.cd -= dt
     collectionSystem(dt)
     followSystem(dt, time)
-    healingSystem(dt)
+    healingSystem(dt, time)
     patrol(dt, time)
     defenseSystem(time)
     enemySystem(dt, time)

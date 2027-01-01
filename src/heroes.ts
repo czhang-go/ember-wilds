@@ -289,6 +289,12 @@ export type Fireball = Point & {
   reach: number
   blast: number
 }
+export const hookFlight = 0.2,
+  hookReel = 0.62
+export function reelProgress(age: number) {
+  const u = Math.max(0, Math.min(1, (age - hookFlight) / hookReel))
+  return u * u * (3 - 2 * u)
+}
 export function abilities(
   p: Player,
   mobs: Mob[],
@@ -355,10 +361,10 @@ export function abilities(
         } else {
           const end = along(p, target, Math.min(1, 46 / Math.max(1, dist(p, target))))
           if (blocked(end.x, end.y) || obstruction(end, end, cover, 14) !== Infinity) return false
-          field(target, 0.36)
+          field(target, hookFlight + hookReel)
           pull = { target, from: pos(target.x, target.y), end, start: time }
           if ('raid' in target) {
-            target.stunUntil = time + spec.seconds
+            target.stunUntil = time + hookFlight + hookReel + spec.seconds * 0.5
             target.cast = undefined
             target.path = target.route = undefined
           } else {
@@ -457,15 +463,15 @@ export function abilities(
   function update(dt: number, time: number) {
     if (pull) {
       const { target, from, end, start } = pull
-      const u = Math.min(1, (time - start - 0.14) / 0.22)
+      const u = reelProgress(time - start)
       if (
         !alive(p) ||
         !alive(target) ||
         ('seat' in target && (!party.includes(target) || riding(target)))
       )
         pull = undefined
-      else if (u >= 0) {
-        Object.assign(target, along(from, end, u * u * (3 - 2 * u)))
+      else if (u > 0) {
+        Object.assign(target, along(from, end, u))
         if (u === 1) pull = undefined
       }
     }

@@ -36,6 +36,8 @@ export type Entity = Point &
     cd?: number
     flash?: number
     facing?: number
+    petCast?: Point & { at: number; heal: boolean }
+    glide?: number
     cast?: Cast
     barrage?: Barrage
     packAttack?: boolean
