@@ -1,3 +1,4 @@
+import { bossType } from './bosses'
 import { contact, radius, obstruction, type Cover } from './cover'
 import type { Mob, Player, Point, Resource, Tank, registry } from './ecs'
 import { along, alive, clamp, dist, pos } from './math'
@@ -107,7 +108,7 @@ export function shoot(
   let victim: Mob | undefined, resource: Resource | undefined
   for (const m of mobs) {
     if (!alive(m) || ahead(m) < 0) continue
-    const t = contact(pilot, end, m, m.type === '王' ? 43 : 24)
+    const t = contact(pilot, end, m, bossType(m.type) ? 43 : 24)
     if (t < fraction) {
       fraction = t
       victim = m

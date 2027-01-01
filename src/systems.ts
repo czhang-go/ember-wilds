@@ -1,3 +1,4 @@
+import { bossAI, wildBoss } from './bosses'
 import { attacks } from './combat'
 import { scoutSystem } from './scouts'
 import { awareness, special, enemySkills } from './enemies'
@@ -10,7 +11,7 @@ import { obstruction } from './cover'
 interface Actions {
   harvest: (resource: Resource, worker: Entity) => void
   hit: (mob: Mob, amount: number, source: DamageSource, owner?: number) => void
-  damage: (target: Entity & Health, amount: number) => void
+  damage: (target: Entity & Health, amount: number, ranged?: boolean) => void
   beam: (a: Point, b: Point, color: string) => void
   fireSpine: (m: Mob, target: Player) => void
 }
@@ -88,6 +89,7 @@ export function unitSystems(
     }
   }
   const patrol = scoutSystem(ecs, nav, owner, hit)
+  const bossTurn = bossAI(ecs, nav, party, base, damage, fireSpine)
   const skills = enemySkills(ecs, nav, p, base, damage, beam, party)
   function enemySystem(dt: number, time: number) {
     for (let m of mobs) {
@@ -108,6 +110,7 @@ export function unitSystems(
         const distance = dist(m, m.home)
         if (distance > 400 && !m.retreat) {
           m.retreat = true
+          m.barrage = undefined
           m.cast = m.path = m.route = undefined
           m.facing = undefined
         }
@@ -122,6 +125,10 @@ export function unitSystems(
         }
         if (dist(p, m) > 410 && distance < 15 && m.hp < m.max)
           m.hp = Math.min(m.max, m.hp + dt * m.max * 0.1)
+      }
+      if (wildBoss(m.type)) {
+        bossTurn(m, m.type, p, dt, time)
+        continue
       }
       if (special(m)) {
         skills.run(m, dt, time, p)
@@ -148,9 +155,17 @@ export function unitSystems(
         Math.abs(height(m.x, m.y) - height(t.x, t.y)) > 25 ||
         dist(m, t) > (boss ? 75 : 48) ||
         obstruction(m, t, cover) !== Infinity
-      )
-        travel(m, t, step * (boss ? 40 : 68), time)
-      else if (m.cd <= 0) {
+      ) {
+        // Late-wave wolves split to approach from the flanks before closing in.
+        const flank = m.packAttack && !ranged && t === p && dist(m, t) > 96
+        const a = Math.atan2(t.y - m.y, t.x - m.x) + ((m.home.y % 2 ? 1 : -1) * Math.PI) / 2
+        travel(
+          m,
+          flank ? pos(t.x + Math.cos(a) * 64, t.y + Math.sin(a) * 64) : t,
+          step * (boss ? 40 : flank ? 108 : 68),
+          time,
+        )
+      } else if (m.cd <= 0) {
         const attack = boss ? attacks.王 : ranged ? attacks.棘兽 : attacks.兽
         m.cd = attack.interval
         beam(m, t, '#ff715d')

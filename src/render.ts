@@ -1,3 +1,5 @@
+import { bossMagic } from './views/bossMagic'
+import { bosses, bossType, wildBoss, bossTypes } from './bosses'
 import { ordnance } from './views/ordnance'
 import { mapTargets } from './views/atlas'
 import { dens, ranks, denScale, relics, timeLeft, dropLife } from './hunts'
@@ -262,7 +264,7 @@ export function skillPoint({ p, mobs }: Snapshot) {
     const nearestBody = nearest(
       mouse,
       mobs
-        .filter((o) => alive(o) && o.type !== '鹿' && o.type !== '王')
+        .filter((o) => alive(o) && o.type !== '鹿' && !bossType(o.type))
         .map((o) => ({ ...project(o, p, nameHeight(o.type) * 0.48), o })),
       24,
     )
@@ -277,7 +279,19 @@ function bar(x: number, y: number, w: number, h: number, f: number, col: string)
   rect(x, y, w, h, '#0b2024', h / 2)
   if (f > 0) rect(x + 1, y + 1, (w - 2) * clamp(f, 0, 1), h - 2, col, h / 2)
 }
+const bossTrial = bossTypes.find((key) => bosses[key].trial === trial)
+function bossLabel(m: Snapshot['mobs'][number], time: number) {
+  if (!wildBoss(m.type)) return tr('裂角兽王')
+  const spec = bosses[m.type]
+  const zone = m.barrage?.zones[m.barrage.next]
+  if (!m.barrage || !zone) return tr(m.type)
+  const remaining = spec.windup + zone.delay + m.barrage.at - time
+  return (
+    (mobile ? '' : tr(m.type) + ' · ') + tr(spec.skill) + ' · ' + Math.max(0, remaining).toFixed(1) + 's'
+  )
+}
 function nameHeight(type: string) {
+  if (wildBoss(type)) return 151
   if (type === '王') return 140
   if (type === '塔') return 135
   if (type === '鹿' || type === '战车' || type === '营火') return 88
@@ -352,6 +366,10 @@ function drawWarnings({ mobs, p, time }: Snapshot, active: boolean) {
       }
   }
   for (const m of mobs) {
+    if (wildBoss(m.type)) {
+      if (dist(m, p) < 1100) bossMagic(c, m, m.type, time, (o) => project(o, p), zoom, Y)
+      continue
+    }
     if (m.type === '王') {
       if (m.cast?.kind === '裂地震') quakeWarning(m.cast.aim, p, 1 - m.cast.remaining / m.cast.duration)
       else if (m.action && time - m.action.at < 0.38)
@@ -475,9 +493,9 @@ export function draw(
     if (o.leader && o.den !== undefined) {
       const d = dens[o.den],
         rank = ranks[d.tier]
-      const y = a.y - nameHeight(o.type) * denScale(o) * zoom
+      const y = a.y - nameHeight(o.type) * (wildBoss(o.type) ? 1 : denScale(o)) * zoom
       bar(a.x - 28, y, 56, 6, o.hp / o.max, rank.color)
-      if (!o.cast && (active || !special(o)) && (tracked === o.den || dist(o, p) < 400)) {
+      if (!o.barrage && !o.cast && (active || !special(o)) && (tracked === o.den || dist(o, p) < 400)) {
         const title = tr(d.name)
         const w = textWidth(title, 11) + 16
         rect(a.x - w / 2, y - 22, w, 19, '#0c2125eb', 6)
@@ -1004,7 +1022,7 @@ function hud(state: Snapshot, speed: number, active: boolean) {
     cream,
     'left',
   )
-  if (dist(p, base) > 330) {
+  if (!bossTrial && dist(p, base) > 330) {
     let a = screen(base)
     at(W / 2, 124, 1, () => {
       panel(-72, -16, 144, 32)
@@ -1054,11 +1072,17 @@ function hud(state: Snapshot, speed: number, active: boolean) {
     label(key, a + 73, y + (en && i === 0 ? 16 : 20), en && i === 0 ? 10 : 12, gold, 'right')
     label(t, a + 40, y + 62, en ? 13 : 14)
   })
-  let boss = mobs.find((o) => o.type === '王')
+  let boss =
+    nearest(
+      p,
+      mobs.filter((o) => wildBoss(o.type)),
+      540,
+    ) ?? mobs.find((o) => o.type === '王')
   if (boss) {
-    panel(W / 2 - 148, 152, 296, 45)
-    label('裂角兽王', W / 2, 167, 15, gold)
-    bar(W / 2 - 135, 181, 270, 8, boss.hp / boss.max, '#f15e50')
+    const bossY = bossTrial ? 102 : 152
+    panel(W / 2 - 148, bossY, 296, 45)
+    label(bossLabel(boss, state.time), W / 2, bossY + 15, 15, gold)
+    bar(W / 2 - 135, bossY + 29, 270, 8, boss.hp / boss.max, '#f15e50')
   }
   let near = p.work?.target || nearest(p, nodes.filter(alive), 116)
   let tip =
@@ -1095,6 +1119,7 @@ function hud(state: Snapshot, speed: number, active: boolean) {
                     : tank && dist(p, tank) < 95 && !riding
                       ? (en ? 'F · Drive ' : '按 F 驾驶') + tr(formName(tank))
                       : ''
+  if (!active && bossTrial) tip = tr(bosses[bossTrial].tip)
   if (!active && trial === 'climb')
     tip = en ? 'Hold W to climb, then S to jump down' : '按住 W 攀上高地，按 S 跳下'
   if (!active && trial === 'skills')
@@ -1230,7 +1255,7 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean) {
     )
     if (riding) bar(x + 7, metaY + 30, stats - 14, 6, 1 - p.cd / weaponDelay[tank.mode], gold)
   }
-  if (dist(p, base) > 330) {
+  if (!bossTrial && dist(p, base) > 330) {
     const a = project(base, p),
       bx = safe.right - 106
     panel(bx, metaY, 98, 26, 9)
@@ -1240,11 +1265,16 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean) {
     })
     label(tr('营地') + ' ' + Math.round(dist(p, base) / 10) + 'm', bx + 58, metaY + 13, 11, cream)
   }
-  const boss = mobs.find((o) => o.type === '王')
+  const boss =
+    nearest(
+      p,
+      mobs.filter((o) => wildBoss(o.type)),
+      540,
+    ) ?? mobs.find((o) => o.type === '王')
   if (boss) {
     const by = metaY + (compact && tank ? 49 : 0)
     panel(mid - 79, by, 158, 30, 9)
-    label('裂角兽王', mid, by + 10, 11, gold)
+    label(bossLabel(boss, state.time), mid, by + 10, 11, gold)
     bar(mid - 69, by + 19, 138, 6, boss.hp / boss.max, '#ff784b')
   }
   const note = en ? state.noticeEn : notice.replace('按 B', '打开工坊').replace('按 F', '点驾驶')
@@ -1277,6 +1307,7 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean) {
                 : ttl > 0
                   ? note
                   : ''
+  if (!active && bossTrial) hint = tr(bossTrial) + (en ? ' · Move to start' : ' · 推摇杆开始')
   if (!active && trial === 'climb')
     hint = en ? 'Move up to climb, down to jump' : '向上推摇杆攀爬，向下跳回'
   if (!active && trial === 'skills')

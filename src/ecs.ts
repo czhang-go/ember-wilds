@@ -1,3 +1,4 @@
+import type { Boss, Barrage } from './bosses'
 import type { Relic } from './hunts'
 import type { Hero, Field, Fireball } from './heroes'
 import { World, type With } from 'miniplex'
@@ -5,7 +6,7 @@ import { World, type With } from 'miniplex'
 export type Point = { x: number; y: number }
 export type Health = { hp: number; max: number }
 export type Specialist = '赤鬃犀' | '霜网蛛' | '岩炉巨像' | '潮钳蟹' | '苔灯蛾'
-export type MobType = '兽' | '棘兽' | '王' | '鹿' | Specialist
+export type MobType = '兽' | '棘兽' | '王' | '鹿' | Specialist | Boss
 export type Cast = {
   kind: '冲锋' | '突进' | '眩晕' | '霜网' | '重砸' | '甲壳' | '回春' | '裂地震'
   aim: Point
@@ -35,6 +36,8 @@ export type Entity = Point &
     flash?: number
     facing?: number
     cast?: Cast
+    barrage?: Barrage
+    packAttack?: boolean
     frogUntil?: number
     stunUntil?: number
     rootUntil?: number
@@ -107,7 +110,14 @@ export type Player = Entity &
     bow: boolean
     clicked: boolean
     bolts: (Point & { z: number; target: Mob; damage: number; star?: boolean; done?: boolean })[]
-    spines: (Point & { angle: number; z: number; life: number; slope: number })[]
+    spines: (Point & {
+      angle: number
+      z: number
+      life: number
+      slope: number
+      damage?: number
+      color?: number
+    })[]
   }
 export type DamageSource = 'player' | 'enemy' | 'drone' | 'ally'
 export type DamageNotice = Point & {

@@ -58,8 +58,8 @@ export const webRadius = 68,
   rushRadius = 34
 export const waves: (Specialist | '兽' | '棘兽')[][] = [
   ['兽', '兽', '棘兽'],
-  ['赤鬃犀', '兽', '霜网蛛', '苔灯蛾', '兽'],
-  ['岩炉巨像', '潮钳蟹', '棘兽', '苔灯蛾', '赤鬃犀', '霜网蛛', '兽'],
+  ['赤鬃犀', '兽', '霜网蛛', '苔灯蛾', '兽', '兽', '棘兽'],
+  ['岩炉巨像', '潮钳蟹', '棘兽', '苔灯蛾', '赤鬃犀', '霜网蛛', '兽', '兽', '棘兽'],
   ['苔灯蛾', '潮钳蟹', '霜网蛛', '岩炉巨像', '赤鬃犀'],
 ]
 function startCast(m: Mob, kind: Cast['kind'], aim: Point, duration: number, ally?: Mob) {

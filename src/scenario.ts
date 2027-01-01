@@ -1,3 +1,4 @@
+import { bosses, bossTypes } from './bosses'
 import { growth } from './combat'
 import { forms, type Game } from './simulation'
 import { dist, randomStream, tau } from './math'
@@ -33,11 +34,21 @@ export const tours = new Map([
 // A fresh, opt-in test drive. Use the real recipes and leave the starting inventory intact.
 export function loadTrial(game: Game, key: string | null) {
   const { p, nodes, mobs, bag, helpers } = game.read()
-  if (key === 'skills') {
+  const boss = bossTypes.find((name) => bosses[name].trial === key)
+  if (key === 'skills' || boss) {
     game.chooseHero('mage')
     p.lv = 6
     p.max += (p.lv - 1) * growth.hp
     p.hp = p.max
+    if (boss) {
+      Object.assign(p, { x: 286, y: -1670 })
+      for (const m of [...mobs]) game.ecs.world.remove(m)
+      for (const n of [...nodes]) if (dist(n, p) < 394) game.ecs.world.remove(n)
+      const foe = game.enemy(p.x - 54, p.y - 157, boss)
+      foe.recovery = 0
+      game.update(1 / 120)
+      return true
+    }
     // Remain in hero-switching range while keeping all three wolves below the phone HUD.
     Object.assign(p, { x: -20, y: -138 })
     for (const offset of [-155, 0, 155]) game.enemy(p.x + offset, p.y - 305)

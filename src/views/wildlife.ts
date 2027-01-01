@@ -1,3 +1,5 @@
+import { wildBoss } from '../bosses'
+import { titanModels } from './titans'
 import { denScale } from '../hunts'
 import { fallMotion, fadeShader, type FallMotion } from './fall'
 import { special } from '../enemies'
@@ -135,6 +137,7 @@ export class WildlifeView {
   private tint = new T.Color()
   private fur = new T.Color()
   private scene: T.Scene
+  private titans
   private beasts
   private stag
   private wolf
@@ -145,6 +148,11 @@ export class WildlifeView {
     this.scene = scene
     this.material.onBeforeCompile = this.depth.onBeforeCompile = fadeShader
     this.dust = this.batch(new Sculpt().oval(0xffffff, 0, 0, 0, 1, 1, 1, 0, 0, 4))
+    this.titans = titanModels(
+      (s) => this.batch(s),
+      this.part,
+      (m) => this.stamp(m),
+    )
     this.beasts = beastModels(
       (s) => this.batch(s),
       this.part,
@@ -234,7 +242,9 @@ export class WildlifeView {
     mesh.setMatrixAt(mesh.count, this.part.matrix)
     mesh.setColorAt(mesh.count++, tint)
   }
-  render(mobs: Mob[], p: Point, t: number, dt: number, fallen: readonly Fallen[] = []) {
+  private battleTime = 0
+  render(mobs: Mob[], p: Point, t: number, dt: number, fallen: readonly Fallen[] = [], time = t) {
+    this.battleTime = time
     this.fade = 0
     for (const m of this.batches) m.count = 0
     for (const o of mobs) this.pose(o, p, t, dt)
@@ -305,7 +315,7 @@ export class WildlifeView {
     pose.yaw += Math.atan2(sin(yaw - pose.yaw), cos(yaw - pose.yaw)) * blend
     pose.x = o.x
     pose.y = o.y
-    const scale = king ? 2.1 : denScale(o)
+    const scale = wildBoss(o.type) ? 1 : king ? 2.1 : denScale(o)
     pose.phase += d / (scale * (deer ? 9 : 7))
     if (dt > 0) pose.speed += (Math.min(1, d / dt / 35) - pose.speed) * blend
     const { phase: q } = pose
@@ -338,6 +348,10 @@ export class WildlifeView {
         scale * (spine * (1 - cos(roll)) - (spine - rest) * drop + 2 * fall.bounce + recoil)
       this.root.rotation.z = roll
     }
+    if (fall && wildBoss(o.type)) {
+      this.root.rotation.z = fall.side * drop * 1.48
+      this.root.position.y += 17 * drop
+    }
     this.root.scale.setScalar(scale)
     this.root.updateMatrix()
     const part = this.part
@@ -345,6 +359,10 @@ export class WildlifeView {
       fall ? 1 + 2.2 * Math.max(0, 1 - fall.phase * 5) - 0.31 * drop : 1 + Math.max(0, o.flash) * 17,
     )
     part.scale.setScalar(1)
+    if (wildBoss(o.type)) {
+      this.titans(o, o.type, fall ? 0 : this.battleTime, q, run, fold)
+      return
+    }
     if (special(o)) {
       this.beasts(o, t, q, run, fall)
       return

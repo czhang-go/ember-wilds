@@ -1,3 +1,4 @@
+import { bossType } from './bosses'
 import type { Point, Mob, Player, Helper } from './ecs'
 import { contact, obstruction, type Cover } from './cover'
 import { pos, along, alive, dist, nearest, tau } from './math'
@@ -284,7 +285,7 @@ export function abilities(
       case 'frog': {
         const m = nearest(
           point,
-          mobs.filter((m) => enemy(m) && m.type !== '王' && dist(m, p) <= spec.range && clear(m)),
+          mobs.filter((m) => enemy(m) && !bossType(m.type) && dist(m, p) <= spec.range && clear(m)),
           spec.radius,
         )
         if (!m) {
@@ -392,7 +393,7 @@ export function abilities(
         )
           continue
         if (kind === 'ice') m.chillUntil = time + 0.56
-        if (m.type !== '王') {
+        if (!bossType(m.type)) {
           if (kind === 'roots') m.rootUntil = time + 0.52
           if (f.stun) {
             m.cast = undefined

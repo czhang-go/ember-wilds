@@ -1,3 +1,4 @@
+import { bossType } from '../src/bosses'
 import { MachineView } from '../src/views/machines'
 import { wallSpans } from '../src/views/camp'
 import test from 'node:test'
@@ -195,12 +196,13 @@ test('fallen rigs move, settle and fade without changing the live herd or the si
   const { mobs, p } = g.read()
   g.enemy(600, 30, '王')
   const all = [...new Map(mobs.map((m) => [m.type, m])).values()]
-  assert.equal(all.length, 9)
+  assert.equal(all.length, 14)
+  view.render(all, p, 0, 0.016)
   const live = mobs.find((m) => m.type === '兽')!
   const fallen = all.map((m) => ({
     mob: { ...m, hp: 0 },
     age: 0,
-    duration: m.type === '王' ? 3.2 : 1.8,
+    duration: bossType(m.type) ? 3.2 : 1.8,
   }))
   const batches = scene.children.filter((m) => m instanceof T.InstancedMesh)
   view.render([live], p, 0, 0.016)

@@ -263,6 +263,7 @@ export class World {
       t,
       dt,
       fallen,
+      time,
     )
     for (const m of frogs) {
       const hop = Math.max(0, sin(time * 8)) * 10
@@ -303,8 +304,8 @@ export class World {
     })
     for (const shot of party[0].spines) {
       this.place(shot, pi / 2 - shot.angle, 1, shot.z - 24 - height(shot.x, shot.y))
-      this.add('shard', 0xff2821, 0, 24, 0, 12, 12, 36)
-      this.add('shard', 0xffac32, 0, 24, -10, 8, 8, 25)
+      this.add('shard', shot.color ?? 0xff2821, 0, 24, 0, 12, 12, 36)
+      this.add('shard', shot.color ? 0xfff6c1 : 0xffac32, 0, 24, -10, 8, 8, 25)
     }
     for (const m of this.batches.values()) {
       m.instanceMatrix.needsUpdate = true

@@ -9,6 +9,7 @@ import {
   armorBonus,
   type Drop,
 } from './hunts'
+import { bosses, wildBoss, bossType } from './bosses'
 import { english, en, tr } from './i18n'
 import { abilities, heroes, equipHero, skillKeys, swordName, type Hero } from './heroes'
 import {
@@ -123,20 +124,23 @@ export function createGame(rollLoot: () => number = Math.random) {
     x = spawn.x
     y = spawn.y
     const bonus = raid ? round * 9 : 0
-    const hp = isSpecialist(type)
-      ? book[type].hp + bonus
-      : type === '王'
-        ? 960
-        : type === '鹿'
-          ? 36
-          : raid
-            ? 42 + round * 9
-            : 52
+    const hp = wildBoss(type)
+      ? bosses[type].hp
+      : isSpecialist(type)
+        ? book[type].hp + bonus
+        : type === '王'
+          ? 960
+          : type === '鹿'
+            ? 36
+            : raid
+              ? 42 + round * 9
+              : 52
     const m: Mob = {
       flash: 0,
       x,
       y,
       type,
+      packAttack: (raid && round >= 2 && (type === '棘兽' || type === '兽')) || undefined,
       raid,
       hp,
       max: hp,
@@ -155,7 +159,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       const m = enemy(den.x + dx, den.y + dy, type)
       m.den = id
       m.leader = i === 0
-      if (m.leader) m.max = m.hp = Math.round(m.hp * ranks[den.tier].hp)
+      if (m.leader && !wildBoss(type)) m.max = m.hp = Math.round(m.hp * ranks[den.tier].hp)
     })
   }
   const party: Player[] = []
@@ -399,7 +403,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     fallen.push({
       mob: m,
       age: 0,
-      duration: m.type === '王' ? 3.2 : m.type === '岩炉巨像' || m.type === '赤鬃犀' ? 2.2 : 1.8,
+      duration: bossType(m.type) ? 3.2 : m.type === '岩炉巨像' || m.type === '赤鬃犀' ? 2.2 : 1.8,
     })
     const den = m.den === undefined ? null : dens[m.den]
     const reward = den
@@ -630,7 +634,7 @@ export function createGame(rollLoot: () => number = Math.random) {
             continue
           hit(m, sw.damage)
           sparks(m)
-          if (alive(m) && m.type !== '王' && m.type !== '岩炉巨像' && !m.cast)
+          if (alive(m) && !bossType(m.type) && m.type !== '岩炉巨像' && !m.cast)
             move(m, pos(2 * m.x - p.x, 2 * m.y - p.y), 16)
         }
       }
@@ -704,13 +708,18 @@ export function createGame(rollLoot: () => number = Math.random) {
   function fireSpine(m: Mob, target: Player) {
     const angle = Math.atan2(target.y - m.y, target.x - m.x)
     const z = height(m.x, m.y) + 24
-    p.spines.push({
-      ...pos(m.x, m.y),
-      angle,
-      life: 1.45,
-      z,
-      slope: (targetHeight(target) - z) / Math.max(1, dist(m, target)),
-    })
+    const boss = wildBoss(m.type) ? bosses[m.type] : null
+    const spread = (boss && m.type === '九头魔龙') || m.packAttack
+    for (const offset of spread ? [-0.25, 0, 0.25] : [0])
+      p.spines.push({
+        ...pos(m.x, m.y),
+        angle: angle + offset,
+        damage: boss?.hit ?? (offset ? 6 : attacks.棘兽.spine),
+        color: boss ? parseInt(boss.color.slice(1), 16) : undefined,
+        life: 1.45,
+        z,
+        slope: (targetHeight(target) - z) / Math.max(1, dist(m, target)),
+      })
     m.cd = attacks.棘兽.volley
   }
   function advanceSpines(dt: number) {
@@ -739,7 +748,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       }
       if (t !== Infinity) {
         sparks(along(s, end, t))
-        if (victim) damage(victim, attacks.棘兽.spine, true)
+        if (victim) damage(victim, s.damage ?? attacks.棘兽.spine, true)
         return false
       }
       Object.assign(s, end)

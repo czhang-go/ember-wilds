@@ -1,3 +1,5 @@
+import { bosses, bossTypes } from './bosses'
+import { dens } from './hunts'
 import { armorBonus, relics } from './hunts'
 import { tr, en, initLanguage, switchLanguage } from './i18n'
 import { heroSelect, skillBar } from './heroUI'
@@ -41,7 +43,15 @@ function setup() {
   else {
     const trial = query.get('trial')
     if (loadTrial(game, trial))
-      zoomForTrial(trial === 'skills' ? 1.25 : tours.has(trial ?? '') ? 1.48 : 2.3)
+      zoomForTrial(
+        bossTypes.some((b) => bosses[b].trial === trial)
+          ? 1.96
+          : trial === 'skills'
+            ? 1.25
+            : tours.has(trial ?? '')
+              ? 1.48
+              : 2.3,
+      )
   }
 }
 setup()
@@ -288,6 +298,13 @@ function menu(page = 'craft', selected?: Hero) {
           .map((name) => {
             const { color, tip, role, hp } = book[name]
             return `<p><b style="color:${color}">${tr(name)} · ${tr(role)}</b>　${tr('生命')} ${hp}<small>${damage[name]}</small>${tr(tip)}</p>`
+          })
+          .join('') +
+        bossTypes
+          .map((type) => {
+            const spec = bosses[type]
+            const den = dens.find((d) => d.pack[0] === type)!
+            return `<p><b style="color:${spec.color}">${tr(type)} · ${tr(den.name)}</b>　${tr('生命')} ${spec.hp}<small>${tr(spec.skill)} · ${spec.damage} ${en ? 'damage' : '伤害'} · ${spec.windup}s</small>${tr(spec.tip)} <a href="?trial=${spec.trial}&lang=${en ? 'en' : 'zh'}" target="_blank" rel="noopener" style="color:#ffda83">${en ? 'Try it' : '试战'} ↗</a></p>`
           })
           .join('') +
         `<a href="?trial=beasts&lang=${en ? 'en' : 'zh'}" target="_blank" rel="noopener" style="color:#ffda83">${en ? 'Try all 5 enemies in a new tab' : '在新标签页试战五种敌人'} ↗</a>`,
