@@ -2,6 +2,7 @@ import {
   scene,
   center,
   denRadius,
+  denNodes,
   pullTime,
   perfectZone,
   meter,
@@ -22,7 +23,7 @@ import {
   armorBonus,
   type Drop,
 } from './hunts'
-import { bosses, wildBoss, bossType } from './bosses'
+import { bosses, wildBoss, bossType, type Boss } from './bosses'
 import { english, en, tr } from './i18n'
 import { manaCosts, abilities, heroes, equipHero, skillKeys, type Hero } from './heroes'
 import {
@@ -95,7 +96,25 @@ export type Recipe = {
   buy: () => boolean
 }
 
-export function createGame(rollLoot: () => number = Math.random, visitor?: Player) {
+export type ArenaSetup = {
+  hero: Hero
+  mode: 0 | 1 | 2 | 3 | 4
+  enemy: 'target' | 'pack' | Boss
+  level: 1 | 5 | 10
+}
+export function createArena(config: ArenaSetup, controls?: Controls) {
+  return createGame(Math.random, undefined, { ...config, controls })
+}
+export function createGame(
+  rollLoot: () => number = Math.random,
+  visitor?: Player,
+  practice?: ArenaSetup & { controls?: Controls },
+) {
+  const isolated = !!visitor || !!practice
+  const arena = practice
+    ? { enemy: practice.enemy, health: 0, damage: 0, result: null as 'won' | 'lost' | null }
+    : undefined
+
   const rooms = new WeakMap<Player, Game>()
   const ecs = registry()
   const { world, nodes, cover, mobs } = ecs
@@ -106,7 +125,7 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
   const looted = new Set<string>()
   let spells: ReturnType<typeof abilities>
   let runUnits: ReturnType<typeof unitSystems>
-  let input: Controls = { keys: {}, held: false, aim: pos(0, 0) }
+  let input: Controls = practice?.controls ?? { keys: {}, held: false, aim: pos(0, 0) }
   const respawns: number[] = []
   const drops: Drop[] = []
   let rand = randomStream(57)
@@ -305,7 +324,7 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
     guests.clear()
     builds = ecs.builds
     helpers = ecs.helpers
-    p = makePlayer(visitor?.hero ?? hero, visitor?.seat ?? 1)
+    p = makePlayer(practice?.hero ?? visitor?.hero ?? hero, visitor?.seat ?? 1)
     party.push(p)
     spells = abilities(p, mobs, helpers, cover, hit, say, party, (o) => driver === o)
     base = { type: '营火', x: 0, y: 0, hp: 400, max: 400 }
@@ -345,6 +364,50 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
     ttl = 0
     looted.clear()
     drops.length = respawns.length = 0
+    if (practice && arena) {
+      arena.damage = 0
+      arena.result = null
+      p.lv = practice.level
+      p.max += growth.hp * (p.lv - 1)
+      p.hp = p.max
+      p.bag = [0, 0, 0, 3, 0]
+      Object.assign(p, pos(center.x, center.y + 115), { angle: -Math.PI / 2 })
+      if (practice.mode) {
+        tank = {
+          ...pos(p.x, p.y),
+          type: '战车',
+          mode: practice.mode,
+          hp: 240,
+          max: 240,
+          facing: Math.PI,
+          vehicle: false,
+        }
+        world.add(tank)
+        driver = p
+      }
+      if (practice.enemy === 'pack') {
+        for (const dx of [-108, 0, 108]) {
+          const m = enemy(center.x + dx, center.y - (dx ? 60 : 144), dx ? '兽' : '棘兽')
+          m.hp = m.max = 90 + 10 * p.lv
+          m.alertedUntil = Infinity
+        }
+      } else if (practice.enemy === 'target') {
+        const m = enemy(center.x, center.y - 44, '兽')
+        m.dummy = true
+        m.hp = m.max = 1000
+        if (p.hero === 'link' || p.hero === 'sage') {
+          const mate = makePlayer('guard', 2)
+          Object.assign(mate, pos(center.x - 128, center.y + 10), { hp: 60 })
+          party.push(mate)
+          world.add(mate)
+        }
+      } else {
+        const m = enemy(center.x, center.y - 92, practice.enemy)
+        m.alertedUntil = Infinity
+      }
+      arena.health = mobs.reduce((n, m) => n + m.max, 0)
+      return
+    }
     if (visitor) {
       for (const key of [
         'lv',
@@ -474,6 +537,7 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
         say('肩炮已击破！', 'Missiles down!')
       }
     }
+    if (arena) arena.damage += Math.min(m.hp, dealt)
     m.hp -= dealt
     if (wildBoss(m.type) && !m.raid) m.rageUntil = time + 8
     if (!m.raid && m.type !== '鹿' && (source === 'player' || source === 'drone'))
@@ -486,7 +550,7 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
       age: 0,
       duration: bossType(m.type) ? 3.2 : m.type === '岩炉巨像' || m.type === '赤鬃犀' ? 2.2 : 1.8,
     })
-    if (visitor) return
+    if (isolated) return
     const den = m.den === undefined ? null : dens[m.den]
     if (source === 'enemy') {
       // A faction kill leaves a corpse and still starts the camp clock, but has no player credit.
@@ -904,8 +968,8 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
   function environmentSystem(dt: number) {
     time += dt
     ttl -= dt
-    if (!visitor && time >= nextRaid) raid()
-    if (!visitor) invasion()
+    if (!isolated && time >= nextRaid) raid()
+    if (!isolated) invasion()
     for (let id = 0; id < respawns.length; id++) {
       if (respawns[id] && time >= respawns[id] && !party.some((o) => dist(o, dens[id]) < 150))
         spawnDen(id)
@@ -1003,9 +1067,9 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
       fx.push({ ...pos(p.x, p.y), machine: true, kind: 'land', life: 0.55 })
     if (locked) p.vx = p.vy = 0
     else movePlayer(p, machine, dx, dy, dt, time)
-    if (visitor && dist(p, center) > denRadius)
+    if (isolated && dist(p, center) > denRadius)
       Object.assign(p, along(center, p, denRadius / dist(p, center)))
-    if (!visitor)
+    if (!isolated)
       for (const site of sites) {
         if (
           airborne ||
@@ -1023,7 +1087,7 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
         )
       }
     if (!airborne) collectDrops()
-    if (!visitor) gather(dt, dx || dy)
+    if (!isolated) gather(dt, dx || dy)
     let step = dist(old, p)
     p.walk += (Math.min(1, step / (180 * dt || 1)) - p.walk) * (1 - Math.exp(-dt * 24))
     // One gait cycle covers two 28-unit steps.
@@ -1130,7 +1194,7 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
   }
   // A simulation step consumes seconds, including the speed multiplier applied by the host.
   function update(dt: number) {
-    if (over) return
+    if (over || arena?.result) return
     for (const actor of party) if (!alive(actor) && actor.reviveAt === undefined) down(actor)
     if (p.visit && party.length === 1) {
       visitTick(dt)
@@ -1170,7 +1234,16 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
       })
     runUnits(dt, time)
     advanceSpines(dt)
+    if (arena) {
+      for (const m of mobs)
+        if (dist(m, center) > denRadius) Object.assign(m, along(center, m, denRadius / dist(center, m)))
+      if (!alive(p)) {
+        arena.result = 'lost'
+        return
+      }
+    }
     cleanupSystem()
+    if (arena && !mobs.length) arena.result = 'won'
   }
   const affordable = (cost: number[]) => cost.every((v, i) => p.bag[i] >= v)
   function pay(cost: number[]) {
@@ -1182,6 +1255,7 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
     return true
   }
   function plan(type: Structure) {
+    if (isolated) return
     if (!alive(p)) return
     p.targeting = null
     placing = placing === type ? null : type
@@ -1360,6 +1434,7 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
       for (let i = 0; i < 12; i++) {
         const a = Math.PI * 0.86 + (i * tau) / 12
         const exit = pos(tank.x + 67 * Math.cos(a), tank.y + 67 * Math.sin(a))
+        if (arena && dist(exit, center) > denRadius) continue
         if (!inBounds(exit.x, exit.y) || obstruction(tank, exit, cover, 14) !== Infinity) continue
         if (
           [0.25, 0.5, 0.75, 1].some((f) => {
@@ -1801,7 +1876,12 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
   }
   function cast(slot: number, at?: Point): boolean {
     if (p.visit) return !p.visit.species && (rooms.get(p)?.cast(slot, at) ?? false)
-    if (visitor && at && dist(at, center) > denRadius) return false
+    if (
+      at &&
+      (visitor || (arena && heroes[p.hero].skills[slot] === 'blink')) &&
+      dist(at, center) > denRadius
+    )
+      return false
     if (
       over ||
       !alive(p) ||
@@ -1853,6 +1933,7 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
           : english(weaponName(p, p.meleeWeapon)) + ' · Hit up close',
       )
     }
+    if (arena && !tank && k === 'f') return
     if (k === '1' || k === '2') plan(k === '1' ? '塔' : '墙')
     if (k === 'f') ride()
     if (k === 'q') eat()
@@ -1904,7 +1985,8 @@ export function createGame(rollLoot: () => number = Math.random, visitor?: Playe
       base,
       workshop,
       bag: p.bag,
-      nodes,
+      arena,
+      nodes: arena ? denNodes : nodes,
       respawns,
       drops,
       looted,

@@ -1,3 +1,5 @@
+import { arenaPicker } from './arenaUI'
+import { createArena, type ArenaSetup } from './simulation'
 import { towers, towerName } from './towers'
 import { weaponName, weaponHit, type Weapon } from './weapons'
 import { gearPanel } from './gear'
@@ -158,6 +160,64 @@ function inspectTower() {
   return true
 }
 const syncDen = denUI(game)
+const practice: ArenaSetup = { hero: 'ranger', mode: 0, enemy: 'pack', level: 5 }
+let returnTo: { initial: boolean; active: boolean; speed: number } | undefined
+let openArena = query.has('arena')
+const arenaTools = document.createElement('div')
+arenaTools.id = 'arena-tools'
+arenaTools.hidden = true
+document.body.append(arenaTools)
+function startRound() {
+  if (room.connected || room.waiting || room.code) return
+  returnTo ??= { initial, active, speed }
+  active = true
+  initial = false
+  speed = 1
+  touch?.reset()
+  Object.assign(game, createArena(practice, input))
+  document.body.classList.add('practicing')
+  arenaTools.hidden = false
+  arenaTools.replaceChildren()
+  for (const [text, action] of [
+    [en ? 'Reset' : '重练', startRound],
+    [en ? 'Arena' : '擂台', () => menu('round')],
+  ] as const) {
+    const b = document.createElement('button')
+    b.textContent = text
+    b.onclick = () => {
+      b.blur()
+      action()
+    }
+    arenaTools.append(b)
+  }
+  dlg.close()
+}
+function leaveRound() {
+  if (!returnTo) return
+  touch?.reset()
+  input.keys = {}
+  input.held = false
+  input.harvest = input.stick = undefined
+  Object.assign(game, local)
+  ;({ initial, active, speed } = returnTo)
+  returnTo = undefined
+  document.body.classList.remove('practicing')
+  arenaTools.hidden = true
+  if (initial) menu('heroes', practice.hero)
+  else dlg.close()
+}
+function practiceEntry(selected: Hero) {
+  const b = document.createElement('button')
+  b.id = 'practice'
+  b.textContent = en ? 'Arena · Practice' : '擂台模式 · 自由练习'
+  b.onclick = () => {
+    practice.hero =
+      (dlg.querySelector<HTMLElement>('[data-hero][aria-pressed=true]')?.dataset.hero as Hero) ||
+      selected
+    menu('arena')
+  }
+  return b
+}
 let miniOpen = false
 const enter = document.createElement('button')
 enter.id = 'enter-gate'
@@ -178,6 +238,7 @@ enter.onclick = () => {
   game.enterGate(id)
 }
 function menu(page = 'craft', selected?: Hero) {
+  if (returnTo && page !== 'arena') page = 'round'
   if (game.read().visit && !game.read().over && page !== 'portal') return
   touch?.reset()
   const { p, base, over, kills, round, tank } = game.read()
@@ -221,6 +282,47 @@ function menu(page = 'craft', selected?: Hero) {
     b.onclick = fn
     box.append(b)
     return b
+  }
+  if (page === 'arena') {
+    el('close').hidden = true
+    title(en ? 'Practice arena' : '擂台模式', '')
+    arenaPicker(el('info'), practice)
+    btn(en ? 'Start fight' : '开始练习', '', startRound)
+    btn(en ? 'Back' : '返回', '', () =>
+      menu(returnTo ? 'round' : initial ? 'heroes' : 'help', practice.hero),
+    )
+    return
+  }
+  if (page === 'round') {
+    const { arena, time } = game.read()
+    if (!arena) return
+    el('close').hidden = true
+    title(
+      arena.result === 'won'
+        ? en
+          ? 'You win!'
+          : '挑战成功'
+        : arena.result
+          ? en
+            ? 'Try again'
+            : '本轮结束'
+          : en
+            ? 'Arena paused'
+            : '擂台暂停',
+      tr(heroes[p.hero].name) +
+        ' · Lv.' +
+        p.lv +
+        '　' +
+        time.toFixed(1) +
+        ' s　' +
+        (en ? 'Damage ' : '累计伤害 ') +
+        arena.damage,
+    )
+    if (!arena.result) btn(en ? 'Keep going' : '继续练习', '', () => dlg.close())
+    btn(en ? 'Retry' : '再练一次', '', startRound)
+    btn(en ? 'Change gear' : '重新选装', '', () => menu('arena'))
+    btn(en ? 'Leave arena' : '退出擂台', '', leaveRound)
+    return
   }
   if (page === 'portal' && !over) {
     const state = game.read(),
@@ -353,6 +455,7 @@ function menu(page = 'craft', selected?: Hero) {
       selected,
       initial ? (id) => menu('lobby', id) : undefined,
     )
+    if (initial) box.querySelector('.begin')!.after(practiceEntry(p.hero))
     if (mobile && initial) showScreenButton(el('info'))
     return
   }
@@ -465,6 +568,8 @@ function menu(page = 'craft', selected?: Hero) {
       teamButton.id = 'friends'
       el('info').prepend(teamButton)
     }
+    if (!stress && !query.get('trial') && !room.connected && !room.waiting && !room.code)
+      el('info').prepend(practiceEntry(p.hero))
     showScreenButton(el('info'))
     el('info').insertAdjacentHTML(
       'beforeend',
@@ -660,6 +765,11 @@ function englishHelp(phone: boolean) {
 
 function act(k: string) {
   if (dlg.open || (!alive(game.read().p) && !['m', 'h', 'escape', 'p'].includes(k))) return
+  if (returnTo) {
+    if (k === 'h' || k === 'escape') menu('round')
+    else if ([' ', 'r', 'f', 'g', 'q', ...skillKeys].includes(k)) game.press(k)
+    return
+  }
   if (game.read().visit) {
     if (k === 'escape') game.gateAction('leave')
     else if ([' ', 'r', 'q', ...skillKeys].includes(k)) game.press(k)
@@ -709,6 +819,15 @@ dlg.addEventListener(
 )
 el('close').onclick = () => dlg.close()
 dlg.oncancel = (e) => {
+  if (dlg.dataset.page === 'arena') {
+    e.preventDefault()
+    menu(returnTo ? 'round' : initial ? 'heroes' : 'help', practice.hero)
+    return
+  }
+  if (returnTo && game.read().arena?.result) {
+    e.preventDefault()
+    return
+  }
   if (game.read().over || initial) e.preventDefault()
   if (initial && dlg.dataset.page === 'lobby') {
     room.cancel()
@@ -726,6 +845,8 @@ window.onkeydown = (e) => {
   }
   if (dlg.open) {
     if (
+      !returnTo &&
+      dlg.dataset.page !== 'arena' &&
       dlg.dataset.page !== 'lobby' &&
       !initial &&
       (k === 'i' || k === 'b' || k === 'm' || k === 'v') &&
@@ -760,6 +881,7 @@ window.onkeydown = (e) => {
       'i',
     ].includes(k)
   ) {
+    if (k === 'escape' || k === ' ') e.preventDefault()
     input.keys[k] = true
     act(k)
   }
@@ -877,7 +999,11 @@ function frame(now: number) {
     void room.tick(now)
     if (!dlg.open) {
       const info = paint(room.present(state, performance.now()))
-      if (initial) menu(invitation ? 'lobby' : 'heroes')
+      if (state.arena?.result) menu('round')
+      else if (initial) {
+        menu(invitation ? 'lobby' : openArena ? 'arena' : 'heroes')
+        openArena = false
+      }
       meter.sample(elapsed, rendered - before, performance.now() - rendered, state, info, room.syncGap)
     }
     if (dlg.open && dlg.dataset.page === 'map' && now - lastMap > 400) paintMap()

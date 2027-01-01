@@ -35,7 +35,7 @@ const rune = (id: Skill) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="${marks[id]}"/></svg>`
 
 // Portraits share their silhouette and colours with the field equipment.
-function portrait(id: Hero) {
+export function portrait(id: Hero) {
   const h = heroes[id]
   const dark = {
     link: '#932376',
@@ -109,6 +109,7 @@ export function heroSelect(
     choices.forEach((b, i) => b.setAttribute('aria-pressed', String(roster[i] === id)))
     const h = heroes[id]
     const current = !initial && id === p.hero
+    const practice = box.querySelector('#practice')
     box.innerHTML = `<section class="hero-details" style="--tint:${h.color}"><b>${tr(h.trait)}</b>
     ${initial ? '' : `<div class="skill-level">Lv.${p.lv} · ${en ? 'Skills grow as you level up' : '技能随等级提升'}</div>`}
    <div class="attributes">${tr('基础生命')} ${h.hp}　${tr('护甲')} ${h.armor}　${tr(swordName(id))} ${h.sword}　${tr(h.weapon)} ${h.bow}</div>
@@ -120,6 +121,7 @@ export function heroSelect(
      .join('')}</section>
    <small>${tr(initial ? (mobile ? '按住技能拖动瞄准，松手施放，拖远取消。' : 'Z / X / C 施放技能，左键选定目标，右键取消。') : '回营火旁下车，等待技能结束并冷却后可换人。保留装备、等级和生命比例。')}</small>
    <button class="begin" style="--tint:${h.color}">${current ? tr('继续游戏') : (en ? (initial ? 'Play as ' : 'Switch to ') : (initial ? '出发' : '切换') + ' · ') + tr(h.name)}</button>`
+    if (practice) box.append(practice)
     if (friends) {
       const b = document.createElement('button')
       b.id = 'friends'

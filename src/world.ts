@@ -1,3 +1,4 @@
+import { center, denRadius } from './den'
 import { dens, ranks, type Drop } from './hunts'
 import { landmarks } from './views/landmarks'
 import { mobile } from './device'
@@ -41,6 +42,7 @@ export class World {
   private camp = new CampView(this.scene)
   private rangers: RangerView[] = []
   private wildlife = new WildlifeView(this.scene)
+  private scenery: T.Object3D[]
   private last = -1
   constructor(
     land: HTMLCanvasElement,
@@ -79,7 +81,9 @@ export class World {
     this.scene.add(mapFringe(tex, landWidth, landDepth))
     this.ground = ground
     this.water = new WaterView(this.scene, tex, depth)
+    const first = this.scene.children.length
     populate(this.scene, mobile)
+    this.scenery = this.scene.children.slice(first)
     r.info.autoReset = false
     ground.rotation.x = -pi / 2
     this.sun.castShadow = true
@@ -192,6 +196,7 @@ export class World {
     respawns: number[],
     drops: Drop[],
     cameraLift = 0,
+    arena = false,
   ) {
     const dt = this.last < 0 ? 1 : t - this.last
     this.last = t
@@ -203,13 +208,49 @@ export class World {
     )
       r.setSize(innerWidth, innerHeight, false)
     Object.assign(cam, { left: -w / 2, right: w / 2, top: h / 2, bottom: -h / 2 })
-    const level = height(p.x, p.y) + cameraLift
-    cam.position.set(p.x, level + 2200 * this.pitch, p.y + 2200 * Math.sqrt(1 - this.pitch ** 2))
-    cam.lookAt(p.x, level, p.y)
+    const focus = arena ? center : p
+    if (this.scenery[0]?.visible === arena) for (const o of this.scenery) o.visible = !arena
+    const level = height(focus.x, focus.y) + cameraLift
+    cam.position.set(focus.x, level + 2200 * this.pitch, focus.y + 2200 * Math.sqrt(1 - this.pitch ** 2))
+    cam.lookAt(focus.x, level, focus.y)
     cam.updateProjectionMatrix()
     this.sun.position.set(p.x - 590, 1110, p.y - 420)
     this.sun.target.position.set(p.x, 0, p.y)
     for (const m of this.batches.values()) m.count = 0
+    if (arena) {
+      this.place(center)
+      for (let i = -6; i <= 6; i++)
+        for (let j = -6; j <= 6; j++) {
+          if (Math.hypot(i, j) > 6.3) continue
+          this.add('box', (i + j) % 2 ? 0x475263 : 0x414d5c, i * 40, 0, j * 40, 39.3, 2, 39.3)
+        }
+      for (let i = 0; i < 48; i++) {
+        const a = (i * pi) / 24
+        this.place({ x: center.x + sin(a) * (denRadius + 8), y: center.y + cos(a) * (denRadius + 8) }, a)
+        this.add('box', 0xb58952, 0, 1, 0, 32, 5, 14)
+        this.add('box', 0xfacb76, 0, 2, -14, 31, 2, 2)
+        if (i % 6 !== 0) continue
+        this.add('box', 0x303340, 0, 14, 10, 27, 28, 27)
+        this.add('box', 0xe8b65a, 0, 28, 10, 28, 5, 28)
+        this.add('shard', 0xff8b37, 0, 39, 10, 16, 28 + 6 * sin(8 * t + i), 16)
+        this.add('shard', 0xffed85, 0, 39, 14, 9, 22 + 4 * sin(9 * t + i), 9)
+        if (cos(a) < -0.1) {
+          this.add('box', 0xbe9159, 0, 60, 16, 4, 115, 4)
+          this.add('shard', 0xffd787, 0, 120, 16, 11, 15, 11)
+          for (let k = 0; k < 7; k++)
+            this.add(
+              'box',
+              k === 1 ? 0xffcd74 : 0xb23742,
+              15,
+              108 - 5 * k,
+              16 + sin(5 * t + k * 0.6) * 2,
+              29,
+              5,
+              3,
+            )
+        }
+      }
+    }
     this.updateLandmarks(t, looted)
     for (const [id, d] of dens.entries()) {
       if (Math.abs(d.x - p.x) > w * 0.5 + 170 || Math.abs(d.y - p.y) > (h / this.pitch) * 0.5 + 230)
@@ -257,9 +298,26 @@ export class World {
     const visibleMobs = mobs.filter(
       (m) => Math.abs(m.x - p.x) < w / 2 + 180 && Math.abs(m.y - p.y) * this.pitch < h / 2 + 360,
     )
+    for (const m of visibleMobs)
+      if (m.dummy && !(m.frogUntil && m.frogUntil > time)) {
+        this.place(m, Math.atan2(p.x - m.x, p.y - m.y))
+        this.add('box', 0x61372b, 0, 28, 0, 10, 56, 9)
+        this.add('box', 0xcca867, 0, 5, 0, 35, 9, 26)
+        for (const [r, z, color] of [
+          [58, 0, 0xb27745],
+          [51, 4, 0xffdfaa],
+          [39, 7, 0xb53533],
+          [26, 10, 0xffdfaa],
+          [14, 13, 0xdc4029],
+        ]) {
+          this.add('gem', m.flash && m.flash > 0 ? 0xfff0b5 : color, 0, 49, z, r, r, 10)
+        }
+      }
     const frogs = visibleMobs.filter((m) => (m.frogUntil ?? 0) > time)
     this.wildlife.render(
-      frogs.length ? visibleMobs.filter((m) => (m.frogUntil ?? 0) <= time) : visibleMobs,
+      frogs.length || arena
+        ? visibleMobs.filter((m) => !m.dummy && (m.frogUntil ?? 0) <= time)
+        : visibleMobs,
       p,
       t,
       dt,

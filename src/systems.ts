@@ -164,7 +164,7 @@ export function unitSystems(
     const leaders = mobs.filter((o) => !o.raid && (wildBoss(o.type) || (o.leader && special(o))))
     for (let m of mobs) {
       m.flash -= dt
-      if (!alive(m)) continue
+      if (!alive(m) || m.dummy) continue
       if ((m.frogUntil ?? 0) > time || (m.stunUntil ?? 0) > time) {
         // An interrupted skill still recharges during crowd control.
         if (m.recovery !== undefined) m.recovery -= dt

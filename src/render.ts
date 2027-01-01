@@ -86,14 +86,18 @@ window.addEventListener('resize', () => {
   zoom = cameraScale()
 })
 const vertical = Math.sqrt(1 - Y * Y)
-export const project = (o: Point, p: Point, lift = 0) =>
-  pos(
+let arenaCamera = false
+export const project = (o: Point, p: Point, lift = 0) => {
+  if (arenaCamera) p = center
+  return pos(
     W / 2 + (o.x - p.x) * zoom,
     H / 2 +
       ((o.y - p.y) * Y - (height(o.x, o.y) + lift - height(p.x, p.y) - cameraLift) * vertical) * zoom,
   )
+}
 // Walk the camera ray from the highest possible point to the visible floor.
 export function pick(p: Point, o: Point = mouse) {
+  if (arenaCamera) p = center
   const x = p.x + (o.x - W / 2) / zoom
   const y = p.y + ((o.y - H / 2) / zoom - (height(p.x, p.y) + cameraLift) * vertical) / Y
   for (let z = 106; z > 0; z -= 1) {
@@ -461,8 +465,14 @@ export function draw(
   aim?: SkillAim,
 ) {
   const { p, base, nodes, mobs, builds, helpers, tank, riding, fx, time, placing } = state
-  zoom = state.visit?.den ? Math.min(W / 495, H / 435, 1.72) : cameraScale()
-  cameraLift = riding && tank ? altitude(tank) * 0.62 : 0
+  const arena = state.arena
+  arenaCamera = !!arena
+  zoom = arena
+    ? Math.min(W / 640, H / 540, 1.42)
+    : state.visit?.den
+      ? Math.min(W / 495, H / 435, 1.72)
+      : cameraScale()
+  cameraLift = !arena && riding && tank ? altitude(tank) * 0.62 : 0
   const screen = (o: Point) => project(o, p)
 
   c.clearRect(0, 0, W, H)
@@ -488,6 +498,7 @@ export function draw(
     state.respawns,
     state.drops,
     cameraLift,
+    !!arena,
   )
   for (const gate of state.gates) {
     const a = screen(gate)
@@ -533,11 +544,11 @@ export function draw(
     glow(a.x, a.y, Math.max(W, H) * 1.4, '#acfff7')
     c.restore()
   }
-  if (visit?.den) {
+  if (visit?.den || arena) {
     const a = screen(center),
       r = denRadius * zoom
     c.save()
-    c.strokeStyle = '#94ffebbb'
+    c.strokeStyle = arena ? '#ffcf75cc' : '#94ffebbb'
     c.lineWidth = 2
     c.beginPath()
     c.ellipse(a.x, a.y, r, r * Y, 0, 0, tau)
@@ -564,16 +575,16 @@ export function draw(
         a.x + Math.cos(t) * r,
         a.y + Math.sin(t) * r * Y - 8 - 6 * Math.sin(clock * 4 + j),
         8,
-        '#92ffdd',
+        arena ? '#ffc66e' : '#92ffdd',
       )
     }
     const m = mobs[0]
-    if (m) {
+    if (m && !arena) {
       const h = project(m, p, 142)
       bar(h.x - 55, h.y, 110, 8, m.hp / m.max, '#ff8465')
       label(en ? 'Star guard' : '星巢守卫', h.x, h.y - 11, 14, '#fff1bd')
     }
-    if (visit.ball) {
+    if (visit?.ball) {
       const t = visit.age - visit.ball.at,
         u = clamp(t / 0.4, 0, 1),
         from = project(p, p, 35)
@@ -661,14 +672,14 @@ export function draw(
         rect(a.x - w / 2, y - 22, w, 19, '#0c2125eb', 6)
         label(title, a.x, y - 12, 11, rank.color)
       }
-    } else if (o.max && (o.hp < o.max || o.type === '王'))
-      bar(a.x - 25, a.y - nameHeight(o.type) * zoom, 50, 6, o.hp / o.max, '#fa7861')
+    } else if (o.max && (arena || o.hp < o.max || o.type === '王'))
+      bar(a.x - 25, a.y - (o.dummy ? 82 : nameHeight(o.type)) * zoom, 50, 6, o.hp / o.max, '#fa7861')
   }
   let shade = c.createRadialGradient(W / 2, H / 2, 110, W / 2, H / 2, Math.max(W, H) * 0.62)
   shade.addColorStop(0, '#082e3100')
   shade.addColorStop(1, '#001c2975')
   rect(0, 0, W, H, shade)
-  let night = Math.max(0, -Math.sin((time / DAY_SECONDS) * tau))
+  let night = arena ? 0 : Math.max(0, -Math.sin((time / DAY_SECONDS) * tau))
   rect(0, 0, W, H, 'rgba(10,20,68,' + night * 0.42 + ')')
   const hearth = project(base, p, 98)
   bar(hearth.x - 28, hearth.y, 56, 6, base.hp / base.max, '#ffc35a')
@@ -692,7 +703,7 @@ export function draw(
     const y = a.y - nameHeight(target.type) * zoom - 9 - (target.cast ? 20 : 0)
     poly('#7cecff', a.x - 5, y - 5, a.x + 5, y - 5, a.x, y + 1)
   }
-  if (!visit)
+  if (!visit && !arena)
     for (const site of sites) {
       if (state.looted.has(site.name)) continue
       const a = project(chest(site), p, 32)
@@ -715,7 +726,7 @@ export function draw(
     rect(a.x - w / 2, a.y + 20, w, 22, '#0e242ad9', 7)
     label(text, a.x, a.y + 31, 12, '#c8d5d5')
   }
-  if (!visit && tracked >= 0) {
+  if (!visit && !arena && tracked >= 0) {
     const d = mapTargets[tracked],
       a = screen(d),
       length = dist(d, p)
@@ -778,7 +789,11 @@ export function draw(
       bar(x - 19, y, 38, 5, actor.hp / actor.max, tone)
       const far = x !== a.x || a.y < 0 || a.y > H
       label(
-        'P' + actor.seat + (far ? ' · ' + Math.round(dist(actor, p) / 10) + 'm' : ''),
+        arena
+          ? en
+            ? 'Friend'
+            : '陪练'
+          : 'P' + actor.seat + (far ? ' · ' + Math.round(dist(actor, p) / 10) + 'm' : ''),
         x,
         y - 10,
         12,
@@ -1078,6 +1093,72 @@ export function draw(
     )
     bar(x - w / 2 + 22, y + 11, w - 44, 6, 1 - left / RESPAWN_SECONDS, mint)
     label((en ? 'Campfire ' : '营火 ') + base.hp + ' / ' + base.max, x, y + 34, 14, cream)
+  } else if (arena) {
+    buttons = []
+    const x = safe.left + 9,
+      y = safe.top + 9
+    panel(x, y, 157, 69, 11)
+    at(x + 23, y + 25, 0.58, () => face(c, p.hero))
+    const unit = riding && tank ? tank : p
+    label(
+      riding && tank ? tr(formName(tank)) : tr(heroes[p.hero].name),
+      x + 45,
+      y + 13,
+      11,
+      gold,
+      'left',
+    )
+    label(unit.hp + '/' + unit.max, x + 150, y + 13, 11, cream, 'right')
+    bar(x + 45, y + 24, 105, 8, unit.hp / unit.max, '#ff8467')
+    bar(
+      x + 45,
+      y + 34,
+      105,
+      5,
+      riding && tank ? 1 - p.cd / weaponDelay[tank.mode] : p.mana / 100,
+      '#67ceff',
+    )
+    label(
+      (en ? 'Damage ' : '伤害 ') + arena.damage + '   ·   ' + time.toFixed(1) + 's',
+      x + 78,
+      y + 55,
+      12,
+      cream,
+    )
+    const foe =
+      arena.enemy === 'pack'
+        ? en
+          ? 'Pack'
+          : '狼群'
+        : arena.enemy === 'target'
+          ? en
+            ? 'Target'
+            : '练习靶'
+          : tr(arena.enemy)
+    const hp = mobs.reduce((n, m) => n + m.hp, 0)
+    const cx = W / 2,
+      cy = mobile && W < 570 ? y + 91 : y + 19
+    panel(cx - 85, cy - 14, 170, 35, 10, '#ad754c')
+    label(foe + '  ·  ' + hp + ' HP', cx, cy - 2, 13, gold)
+    bar(cx - 75, cy + 7, 150, 6, hp / arena.health, '#ff7e60')
+    const help =
+      state.ttl > 0
+        ? en
+          ? state.noticeEn
+          : state.notice
+        : mobile
+          ? ''
+          : riding
+            ? (en ? 'Space  Fire    R  Change    F  Exit' : '空格 攻击　R 变形　F 下车') +
+              (tank?.mode === 4 ? (en ? '    G  Fly' : '　G 飞行') : '')
+            : (en ? 'Space  Attack    R  Switch    Z X C  Skills' : '空格 攻击　R 换武器　Z X C 技能') +
+              (tank ? (en ? '    F  Drive' : '　F 上车') : '')
+    if (help) {
+      const width = textWidth(help, 13) + 24,
+        py = mobile ? cy + 44 : H - 28
+      panel(cx - width / 2, py - 14, width, 28, 10)
+      label(help, cx, py, 13, cream)
+    }
   } else if (visit?.den) {
     buttons = []
     const x = safe.left + 10,
