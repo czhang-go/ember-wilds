@@ -46,18 +46,31 @@ WASD 移动，空格普攻，R 切换近战和远程，E 采集，B 工坊，H �
 
 ## 一键部署到 Cloudflare
 
-**Mac 本机发布**　安装 Node.js 22 或 24 后，在 Finder 里双击项目根目录的 `deploy.command`。第一次按浏览器提示登录 Cloudflare 并授权。如提示设置 workers.dev 子域名，请按提示完成。终端会显示公开网址，把这个网址发给朋友即可。以后双击同一文件更新，已打开的游戏需要所有玩家刷新再联机。
+### 从 GitHub 自动发布（推荐）
+
+每次推送到 `main`，GitHub Actions 都会安装依赖、运行测试、检查类型并构建游戏。全部通过后，工作流会把 `dist/` 发布到 Cloudflare Workers 的 `ember-wilds`。其他分支不会发布。请勿为同一站点同时开启 Cloudflare 的 Git 自动构建，以免重复发布。
+
+**首次设置**
+
+1. 在 GitHub 新建一个空仓库，保留默认分支名 `main`。确认 Cloudflare 目标账号中的 `ember-wilds` 可用于本游戏。如果已有同名服务，请先修改 `wrangler.jsonc` 的 `name` 并提交。
+2. 按 [Cloudflare 官方说明](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) 获取 Account ID，并使用 Edit Cloudflare Workers 模板创建仅限目标账号的 API Token。
+3. 在 GitHub 仓库的 Settings → Secrets and variables → Actions → New repository secret 分别保存 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN`。不要把令牌写进代码或发到聊天里。
+4. 在项目目录执行以下命令，先把示例地址换成自己的仓库地址。如果已有 `origin`，用 `git remote -v` 核对后跳过第一行。
+
+```sh
+git remote add origin https://github.com/你的用户名/你的仓库名.git
+git push -u origin main
+```
+
+**日常更新**　在 `main` 提交后运行 `git push`。打开 GitHub 的 Actions → Deploy game to Cloudflare 查看进度，最后一步的日志里会显示游戏网址。如需重新发布，点击 Run workflow 并选择 `main`。更新后请所有玩家刷新网页再联机。
+
+### Mac 本机发布（备用）
+
+安装 Node.js 22 或 24 后，在 Finder 里双击项目根目录的 `deploy.command`。第一次按浏览器提示登录 Cloudflare 并授权。如提示设置 workers.dev 子域名，请按提示完成。终端会显示公开网址，把这个网址发给朋友即可。以后双击同一文件更新，已打开的游戏需要所有玩家刷新再联机。
 
 脚本发布本地工作区的版本，包括尚未提交的游戏改动。它会先运行测试、检查类型并构建，成功后只上传 `dist/`。默认更新当前账号下名为 `ember-wilds` 的 Worker。如果同名服务已有其他用途，请先修改 `wrangler.jsonc` 的 `name`。游戏只使用静态资源，无需游戏后端。已有 Cloudflare Pages 项目也可以继续单独部署 `dist/`，本脚本使用独立的 Workers 站点。
 
 终端也可以运行 `npm run deploy`。新下载的项目请先执行 `npm ci`。只想验证构建和配置时运行 `npm run deploy -- --dry-run`，不会发布。
-
-**GitHub 网页发布（可选）**
-
-1. 将项目推送到自己的 GitHub 仓库，默认分支要包含 `.github/workflows/deploy.yml`。
-2. 按 [Cloudflare 官方说明](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) 获取 Account ID，并使用 Edit Cloudflare Workers 模板创建仅限目标账号的 API Token。
-3. 在 GitHub 仓库的 Settings → Secrets and variables → Actions → New repository secret 分别保存 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN`。不要把令牌写进代码或发到聊天里。
-4. 打开 Actions → Deploy game to Cloudflare → Run workflow，选择可信的发布分支并运行。发布网址见最后一步的日志。此操作发布所选分支，普通推送不会触发部署。
 
 ## 联机注意事项
 
