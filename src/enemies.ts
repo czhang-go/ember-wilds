@@ -149,7 +149,7 @@ export function enemySkills(
       const skill = attacks.王.quake
       m.action = { ...aim, at: time }
       m.cd = attacks.王.interval
-      m.recovery = skill.cooldown
+      m.recovery = skill.cooldown * (m.hp < m.max / 2 ? 0.7 : 1)
       for (const o of [...builds, base, ...party, ...ecs.helpers])
         if (alive(o) && dist(o, aim) <= skill.radius) damage(o, skill.damage)
     }
@@ -198,7 +198,7 @@ export function enemySkills(
     speed *= mobility(m, time)
     const moveTo = (goal: Point) => nav.travel(m, goal, dt * speed, time, swims)
     const visible = (o: Point) => clear(m, o)
-    const playerRange = awareness(m, time, m.raid ? 190 : 310)
+    const playerRange = awareness(m, time, (m.luredUntil ?? 0) > time ? 550 : m.raid ? 190 : 310)
     let target: Target | null = alive(p) && dist(m, p) < playerRange ? p : m.raid ? base : null
     if (giant) target = nearest(m, builds, 260) ?? target
     else target = nearest(m, builds, 63) ?? target

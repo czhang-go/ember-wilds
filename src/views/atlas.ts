@@ -281,8 +281,8 @@ export function huntInfo(state: Snapshot, id: number) {
           ? ' · Leader down'
           : ' · 头领已击败'
         : en
-          ? ' · Leader drop · ' + r.chance + '% gear, else ' + (d.tier === 1 ? 'gems or ore' : '2 gems')
-          : ' · 头领掉落 ' + r.chance + '% 装备，其余为' + (d.tier === 1 ? '星晶或矿石' : '2 星晶')
+          ? ' · Leader drop · ' + r.chance + '% gear, else ' + (d.tier === 1 ? 'gems or ore' : '3 gems')
+          : ' · 头领掉落 ' + r.chance + '% 装备，其余为' + (d.tier === 1 ? '星晶或矿石' : '3 星晶')
   return (
     `<b style="color:${r.color}">${tr(d.name)} · ${tr(r.label)}</b>　${Math.round(dist(d, state.p) / 10)} m　${status}<br>${pack} · ${rewards}${prizes}<br>` +
     (en ? 'Tap again to stop tracking.' : '再点一次取消标记。')

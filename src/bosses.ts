@@ -125,6 +125,7 @@ export function bossAI(
   base: Target,
   damage: Damage,
   shoot: (m: Mob, p: Player) => void,
+  strike: (target: Mob, damage: number) => void,
 ) {
   const { builds, helpers, cover } = ecs
   function resolve(m: Mob, type: Boss, b: Barrage, time: number) {
@@ -146,6 +147,10 @@ export function bossAI(
           if (type === '神木精') drain = true
         }
       }
+      if ((m.rageUntil ?? 0) > time)
+        for (const rival of ecs.mobs)
+          if (rival.raid && rival.type !== '王' && alive(rival) && group.some((z) => inside(z, rival)))
+            strike(rival, spec.damage)
       if (drain) m.hp = Math.min(m.max, m.hp + 34)
     }
     if (age < b.zones.at(-1)!.delay + 0.7) return
@@ -161,10 +166,19 @@ export function bossAI(
       d = alive(p) ? dist(m, p) : Infinity
     m.recovery = (m.recovery ?? 0.65) - dt
     const step = spec.speed * dt * ((m.chillUntil ?? 0) > time ? 0.5 : 1)
+    const rival =
+      (m.rageUntil ?? 0) > time
+        ? nearest(
+            m,
+            ecs.mobs.filter((o) => o.raid && o.type !== '王' && alive(o)),
+            Math.min(d, 330),
+          )
+        : undefined
     const target =
-      d <= ((m.alertedUntil ?? 0) > time ? 480 : 365)
+      rival ??
+      (d <= ((m.alertedUntil ?? 0) > time ? 480 : 365)
         ? p
-        : (nearest(m, builds, 165) ?? (m.raid ? base : null))
+        : (nearest(m, builds, 165) ?? (m.raid ? base : null)))
     if (!target) {
       m.facing = undefined
       if (dist(m, m.home) > 5) nav.travel(m, m.home, step, time)
@@ -187,6 +201,7 @@ export function bossAI(
     } else if (m.cd <= 0) {
       m.action = { ...pos(target.x, target.y), at: time }
       if (spec.reach > 100 && target === p) shoot(m, p)
+      else if (rival) strike(rival, spec.hit)
       else damage(target, spec.hit)
       m.cd = spec.interval
     }

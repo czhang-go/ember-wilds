@@ -64,11 +64,12 @@ for (const type of ['木', '矿'] as const)
     g.input.keys.e = true
     run(g, 2.2)
     assert.equal(nodes[0].hp, 0)
-    assert.deepEqual(bag.slice(0, 2), type === '木' ? [16, 8] : [12, 12])
+    assert.deepEqual(bag.slice(0, 2), type === '木' ? [15, 8] : [12, 11])
     g.input.keys.e = false
     // Keep the incoming wolves away from the resource while it regrows.
     Object.assign(p, { x: -1500, y: -1200 })
-    run(g, 66)
+    g.read().base.hp = g.read().base.max = 100000
+    run(g, 106)
     assert.equal(nodes[0].hp, 3)
   })
 
@@ -342,7 +343,7 @@ test('robot tools and firing effects follow actual jobs, not player aim', () => 
   assert.equal(victim.hp, 47)
   assert.ok(guard.action && guard.action.x > guard.x)
   const mine = g.ecs.world.add({ x: worker.x - 60, y: worker.y, hp: 3, type: '矿', size: 1, regrow: 0 })
-  run(g, 1.82)
+  run(g, 12.1)
   assert.equal(worker.action?.wood, false)
   assert.equal(mine.hp, 2)
 })
@@ -375,7 +376,7 @@ test('tapping a resource approaches and gathers only that node, movement cancels
   assert.equal(ore.hp, 0)
   assert.equal(tree.hp, 3)
   assert.equal(g.input.harvest, undefined)
-  assert.deepEqual(bag.slice(0, 2), [12, 12])
+  assert.deepEqual(bag.slice(0, 2), [12, 11])
   g.collect()
   run(g, 0.15)
   assert.equal(g.input.harvest, tree)

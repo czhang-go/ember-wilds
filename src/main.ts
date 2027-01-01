@@ -51,7 +51,7 @@ function setup() {
       zoomForTrial(
         bossTypes.some((b) => bosses[b].trial === trial)
           ? 1.96
-          : trial === 'valley'
+          : trial === 'valley' || trial === 'lure'
             ? 1
             : trial === 'skills'
               ? 1.25
@@ -381,8 +381,8 @@ function menu(page = 'craft', selected?: Hero) {
     el('info').insertAdjacentHTML(
       'afterbegin',
       en
-        ? '<p>Blue bar = mana. Stay within 16.5 m of the fire to fill it faster. Build a factory in the shop so bots can bring back wood and ore. Tap a tower to upgrade it. Guard the east road and watch out at night. <a href="?trial=valley&lang=en" target="_blank" rel="noopener">Try Beast Valley ↗</a></p>'
-        : '<p>蓝条是魔法，营火周围 16.5 米内恢复加快。工坊可建工厂，机器人送回后物资入账。点击箭塔升级。东边妖兽山谷持续来敌，每晚还有夜袭。<a href="?trial=valley&lang=zh" target="_blank" rel="noopener">试守妖兽山谷 ↗</a></p>',
+        ? '<p>Blue bar = mana. Stay within 16.5 m of the fire to fill it faster. Build a factory in the shop so bots can bring back wood and ore. Tap a tower to upgrade it. Red marks show raiders. Lead them near a wild boss. If hit, it fights both sides for 8 s. <a href="?trial=valley&lang=en" target="_blank" rel="noopener">Try Beast Valley ↗</a> · <a href="?trial=lure&lang=en" target="_blank" rel="noopener">Try a chase ↗</a></p>'
+        : '<p>蓝条是魔法，营火周围 16.5 米内恢复加快。工坊可建工厂，机器人送回后物资入账。点击箭塔升级。东边山谷和夜袭敌人有红标。把它们引到野外首领身边，首领受击后狂怒 8 秒，会攻击双方。<a href="?trial=valley&lang=zh" target="_blank" rel="noopener">试守妖兽山谷 ↗</a> · <a href="?trial=lure&lang=zh" target="_blank" rel="noopener">试试引怪 ↗</a></p>',
     )
     if (!stress && !query.get('trial')) {
       const teamButton = btn(

@@ -38,12 +38,12 @@ export const ranks = [
   {
     label: '野外首领',
     color: '#f6a0ff',
-    seconds: 240,
+    seconds: 480,
     hp: 2.6,
     damage: 1.5,
     gold: 26,
     xp: 75,
-    chance: 65,
+    chance: 85,
   },
 ]
 export const guardReward = { gold: 4, xp: 15 }
@@ -67,7 +67,7 @@ export function treasure(tier: 1 | 2, roll: number): Pick<Drop, 'item' | 'amount
     return { item: items[Math.floor((roll / chance) * items.length)], amount: 1 }
   }
   if (tier === 1 && roll >= 0.75) return { item: 'ore', amount: 8 }
-  return { item: 'gem', amount: tier }
+  return { item: 'gem', amount: tier === 2 ? 3 : 1 }
 }
 export function denDamage(m: Mob, n: number) {
   return m.leader && m.den !== undefined ? Math.round(n * ranks[dens[m.den].tier].damage) : n

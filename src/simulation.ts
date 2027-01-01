@@ -133,7 +133,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       : isSpecialist(type)
         ? book[type].hp + bonus
         : type === '王'
-          ? 960
+          ? Math.round(3000 * (1 + 0.6 * (party.length - 1)))
           : type === '鹿'
             ? 36
             : raid
@@ -412,6 +412,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     if (m.hp <= 0) return
     const dealt = incomingDamage(m, n)
     m.hp -= dealt
+    if (wildBoss(m.type) && !m.raid) m.rageUntil = time + 8
     if (!m.raid && m.type !== '鹿' && (source === 'player' || source === 'drone'))
       m.alertedUntil = time + 4
     showDamage(m, dealt, source)
@@ -423,11 +424,21 @@ export function createGame(rollLoot: () => number = Math.random) {
       duration: bossType(m.type) ? 3.2 : m.type === '岩炉巨像' || m.type === '赤鬃犀' ? 2.2 : 1.8,
     })
     const den = m.den === undefined ? null : dens[m.den]
+    if (source === 'enemy') {
+      // A faction kill leaves a corpse and still starts the camp clock, but has no player credit.
+      if (den && m.den !== undefined && !mobs.some((other) => other.den === m.den && alive(other)))
+        respawns[m.den] = time + ranks[den.tier].seconds
+      return
+    }
     const reward = den
       ? m.leader
         ? ranks[den.tier]
         : guardReward
-      : { gold: m.type === '王' ? 60 : 6, xp: 25 }
+      : m.raid && (m.type === '兽' || m.type === '棘兽')
+        ? source === 'player'
+          ? { gold: 2, xp: 10 }
+          : { gold: 1, xp: 4 }
+        : { gold: m.type === '王' ? 60 : 6, xp: 25 }
     if (m.type === '鹿') {
       p.bag[3] += 2
       say('狩猎成功　鲜肉 +2')
@@ -493,13 +504,13 @@ export function createGame(rollLoot: () => number = Math.random) {
     if (a !== p) a.action = { x: o.x, y: o.y, at: time, wood: o.type === '木' }
     if (--o.hp === 0) {
       if (a.harvester) a.cargo = o.type === '木' ? '木' : '矿'
-      else p.bag[o.type === '木' ? 0 : 1] += 4
-      o.regrow = o.crystal ? 3 * DAY_SECONDS : 65
+      else p.bag[o.type === '木' ? 0 : 1] += o.crystal ? 4 : 3
+      o.regrow = o.crystal ? 3 * DAY_SECONDS : 105
       if (o.crystal) {
         p.bag[crystalSlot]++
         say('星晶 +1　矿石 +4')
       } else if (a === p)
-        say((o.type === '木' ? '木材' : '矿石') + ' +4', o.type === '木' ? '+4 wood' : '+4 ore')
+        say((o.type === '木' ? '木材' : '矿石') + ' +3', o.type === '木' ? '+3 wood' : '+3 ore')
     }
   }
   // Align the tool head with the near face of the resource before the first swing.
@@ -556,7 +567,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       }
       job.ready = true
     }
-    job.phase += dt / (o.type === '木' ? 0.64 : 0.72)
+    job.phase += dt / (o.type === '木' ? 0.78 : 0.82)
     if (job.phase >= 0.62 && !job.hit) {
       job.hit = true
       p.chips = {

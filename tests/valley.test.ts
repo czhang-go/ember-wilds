@@ -36,7 +36,7 @@ test('factory credits the worker owner only after unloading, even after a delay'
   assert.equal(guest.bag[0], before)
   for (let i = 0; i < 150; i++) g.update(0.02)
   assert.equal(bot.cargo, undefined)
-  assert.equal(guest.bag[0], before + 4)
+  assert.equal(guest.bag[0], before + 2)
   assert.equal(bag[0], host)
 })
 test('contest for a shared upgrade charges one player once and mirrors tower stats', () => {

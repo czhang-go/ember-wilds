@@ -35,6 +35,15 @@ export const tours = new Map([
 // A fresh, opt-in test drive. Use the real recipes and leave the starting inventory intact.
 export function loadTrial(game: Game, key: string | null) {
   const { p, nodes, mobs, bag, helpers } = game.read()
+  if (key === 'lure') {
+    for (const m of [...mobs]) game.ecs.world.remove(m)
+    Object.assign(p, { x: 286, y: -1670 })
+    for (const n of [...nodes]) if (dist(n, p) < 520) game.ecs.world.remove(n)
+    game.enemy(p.x + 325, p.y, '牛头人')
+    for (const dy of [-45, 0, 45]) game.enemy(p.x - 125, p.y + dy, '兽', true)
+    game.report('向右引狼，靠近牛头人后侧闪', 'Run right. Dodge as the wolves reach the bull.')
+    return true
+  }
   if (key === 'valley') {
     Object.assign(p, { x: 2200, y: 0 })
     bag.fill(180)

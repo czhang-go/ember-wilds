@@ -81,7 +81,7 @@ test('gear and material rolls have tier-specific cutoffs', () => {
   assert.deepEqual(treasure(1, 0.35), { item: 'gem', amount: 1 })
   assert.deepEqual(treasure(1, 0.75), { item: 'ore', amount: 8 })
   assert.equal(treasure(2, 0.649).item, 'boots')
-  assert.deepEqual(treasure(2, 0.65), { item: 'gem', amount: 2 })
+  assert.deepEqual(treasure(2, 0.85), { item: 'gem', amount: 3 })
 })
 test('one drop per leader, auto-equip, duplicates become gems, clean restart', () => {
   const g = arena(3),
@@ -122,12 +122,12 @@ test('boss material and experience are settled once for a group and mirrored for
   const snapshot = encoder(g),
     decode = decoder(createGame().read().nodes, 3)
   const first = decode(snapshot())
-  assert.equal(first.drops[0].amount, 2)
-  assert.ok(first.respawns[6] > 240)
+  assert.equal(first.drops[0].amount, 3)
+  assert.ok(first.respawns[6] > 480)
   step(g, 1)
   assert.equal(drops.length, 0)
   assert.equal(decode(snapshot()).bag[4], 0)
-  assert.equal(bag[4], 2)
+  assert.equal(bag[4], 3)
 })
 test('unclaimed loot expires, camp spawns cannot be built over', () => {
   const g = arena(4, 0.9),

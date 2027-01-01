@@ -18,7 +18,7 @@ export const attacks = {
 } as const
 
 export const growth = { sword: 3, bow: 2, vehicle: 2, hp: 12, weapon: 5 }
-export const xpRequired = (level: number) => level * 40
+export const xpRequired = (level: number) => 40 + (level - 1) * 65
 export function power(
   p: Pick<Player, 'lv' | 'gun'> & Partial<Pick<Player, 'hero' | 'relics'>>,
   weapon: 'sword' | 'bow',

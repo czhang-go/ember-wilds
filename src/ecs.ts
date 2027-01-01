@@ -45,6 +45,8 @@ export type Entity = Point &
     chillUntil?: number
     reviveAt?: number
     alertedUntil?: number
+    luredUntil?: number
+    rageUntil?: number
     recovery?: number
     home?: Point
     raid?: boolean

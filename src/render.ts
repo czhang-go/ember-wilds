@@ -512,7 +512,7 @@ export function draw(
     if (bot.cargo && bot.hp > 0) {
       const a = project(bot, p, 68)
       rect(a.x - 17, a.y - 9, 34, 18, '#10262ddd', 6)
-      label((en ? (bot.cargo === '木' ? 'W' : 'Ore') : bot.cargo) + ' 4', a.x, a.y, 11, gold)
+      label((en ? (bot.cargo === '木' ? 'W' : 'Ore') : bot.cargo) + ' 2', a.x, a.y, 11, gold)
     }
   for (let o of [...mobs, ...builds]) {
     if (Math.abs(o.x - p.x) * zoom > W / 2 + 85) continue
@@ -524,6 +524,12 @@ export function draw(
       label(name, a.x, a.y, 11, o.tower === undefined ? gold : towers[o.tower].color)
     }
     let a = screen(o)
+    if ('raid' in o && o.raid && o.type !== '王') {
+      const y = a.y - nameHeight(o.type) * zoom - 9
+      poly('#ff754c', a.x - 5, y - 4, a.x + 5, y - 4, a.x, y + 3)
+    }
+    if ((o.rageUntil ?? 0) > time)
+      label(en ? 'Rage' : '狂怒', a.x, a.y - nameHeight(o.type) * zoom - 31, 13, '#ff8750')
     if (o.leader && o.den !== undefined) {
       const d = dens[o.den],
         rank = ranks[d.tier]

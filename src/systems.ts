@@ -42,7 +42,10 @@ export function unitSystems(
         if (!dock) continue
         if (dist(b, dock) > 39) move(b, dock, dt * 150, true, 0)
         else {
-          owner(b).bag[b.cargo === '木' ? 0 : 1] += 4
+          const bag = owner(b).bag
+          const slot = b.cargo === '木' ? 0 : 1
+          bag[slot] += 2
+          if (bag[slot] >= 60) b.cd = Math.max(b.cd, 12)
           b.cargo = undefined
           beam(b, dock, '#8dffc1')
         }
@@ -121,10 +124,33 @@ export function unitSystems(
     }
   }
   const patrol = scoutSystem(ecs, nav, owner, hit)
-  const bossTurn = bossAI(ecs, nav, party, base, damage, fireSpine)
+  const strike = (victim: Mob, n: number) => hit(victim, n, 'enemy')
+  const bossTurn = bossAI(ecs, nav, party, base, damage, fireSpine, strike)
+  // A passing wave cannot start a fight. Only raiders drawn off the road by a player can.
+  const grudges = new WeakMap<Mob, Mob>()
+  function clash(m: Mob, foe: Mob, step: number, time: number) {
+    const d = dist(m, foe)
+    const reach = m.type === '棘兽' ? 210 : 52
+    if (
+      d > reach ||
+      Math.abs(height(m.x, m.y) - height(foe.x, foe.y)) > 25 ||
+      obstruction(m, foe, cover) !== Infinity
+    ) {
+      travel(m, foe, step * (m.raid ? 130 : 95), time)
+    } else {
+      m.facing = Math.atan2(foe.x - m.x, foe.y - m.y)
+      if (m.cd <= 0) {
+        m.cd = m.type === '棘兽' ? 2 : 1.1
+        beam(m, foe, m.raid ? '#ff8256' : '#e499ff')
+        strike(foe, m.raid ? Math.round((m.type === '棘兽' ? 10 : 7) * (m.attackScale ?? 1)) : 16)
+        if (!wildBoss(foe.type)) grudges.set(foe, m)
+      }
+    }
+  }
   const skills = enemySkills(ecs, nav, p, base, damage, beam, party)
   function enemySystem(dt: number, time: number) {
     const living = party.filter(alive)
+    const leaders = mobs.filter((o) => !o.raid && (wildBoss(o.type) || (o.leader && special(o))))
     for (let m of mobs) {
       m.flash -= dt
       if (!alive(m)) continue
@@ -152,7 +178,8 @@ export function unitSystems(
           else {
             m.retreat = false
             m.hp = m.max
-            m.alertedUntil = 0
+            m.alertedUntil = m.rageUntil = 0
+            grudges.delete(m)
           }
           continue
         }
@@ -163,6 +190,35 @@ export function unitSystems(
         bossTurn(m, m.type, p, dt, time)
         continue
       }
+      const distanceToPlayer = alive(p) ? dist(m, p) : Infinity
+      if (m.raid && m.type !== '王' && distanceToPlayer < 230) m.luredUntil = time + 6
+      const lured = (m.luredUntil ?? 0) > time
+      if (!m.cast && m.type !== '王') {
+        let foe = grudges.get(m)
+        if (foe && (!alive(foe) || foe.retreat || dist(m, foe) > 330)) {
+          grudges.delete(m)
+          foe = undefined
+        }
+        if (!foe && lured) {
+          let best = 110
+          for (const leader of leaders) {
+            if (!alive(leader) || leader.retreat) continue
+            const d = dist(m, leader)
+            if (
+              d < best &&
+              Math.abs(height(m.x, m.y) - height(leader.x, leader.y)) <= 25 &&
+              obstruction(m, leader, cover) === Infinity
+            ) {
+              best = d
+              foe = leader
+            }
+          }
+        }
+        if (foe) {
+          clash(m, foe, step, time)
+          continue
+        }
+      }
       if (special(m)) {
         skills.run(m, dt, time, p)
         continue
@@ -171,7 +227,7 @@ export function unitSystems(
       const boss = m.type === '王'
       if (boss && skills.quake(m, dt, time, p)) continue
       let t =
-        alive(p) && dist(m, p) < awareness(m, time, ranged ? 340 : m.raid ? 160 : 260)
+        distanceToPlayer < awareness(m, time, lured ? 550 : ranged ? 340 : m.raid ? 160 : 260)
           ? p
           : m.raid
             ? base
@@ -199,7 +255,7 @@ export function unitSystems(
         travel(
           m,
           flank ? pos(t.x + Math.cos(a) * 64, t.y + Math.sin(a) * 64) : t,
-          step * (boss ? 40 : flank ? 108 : 68),
+          step * (boss ? 40 : lured && t === p ? 120 : flank ? 108 : 68),
           time,
         )
       } else if (m.cd <= 0) {

@@ -157,7 +157,7 @@ test('two gatherers finish one tree once and bots stay with their maker', () => 
   command(g, 2, ['collect', nodes.indexOf(tree)])
   for (let i = 0; i < 130; i++) g.update(0.01)
   assert.equal(tree.hp, 0)
-  assert.equal(bag[0], 16)
+  assert.equal(bag[0], 15)
   assert.equal(party[1].bag[0], 12)
   party[1].bag.fill(100)
   const bot = g.recipes().find((r) => r.name === '战斗机器人')!
