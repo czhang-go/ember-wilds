@@ -44,7 +44,23 @@ WASD 移动，空格普攻，R 切换近战和远程，E 采集，B 工坊，H �
 
 每个人独立选择主角、施放技能、获得经验和升级装备。每人开局各有 12 木材、8 矿石、12 金币、1 鲜肉。金币和物资只进入自己的背包。地图、营火、建筑、敌人和战车全队共享。战车一次只能有一名驾驶员。战斗机器人跟随制造者，制造者离开后交给房主。营火熄灭则全队失败。最后一位队友离开后恢复单人规则。联机固定为正常速度，菜单不暂停，房主需保持网页在前台。
 
-**部署静态站点**　运行 `npm run build`，将 `dist/` 里的 `index.html` 和 `assets/` 一起部署在同一网站根目录即可。Cloudflare Pages 构建命令为 `npm run build`，输出目录为 `dist`。无需游戏服务器、数据库或密钥。更新代码后请重新构建并部署，已经打开的旧页面需要刷新。
+## 一键部署到 Cloudflare
+
+**Mac 本机发布**　安装 Node.js 22 或 24 后，在 Finder 里双击项目根目录的 `deploy.command`。第一次按浏览器提示登录 Cloudflare 并授权。如提示设置 workers.dev 子域名，请按提示完成。终端会显示公开网址，把这个网址发给朋友即可。以后双击同一文件更新，已打开的游戏需要所有玩家刷新再联机。
+
+脚本发布本地工作区的版本，包括尚未提交的游戏改动。它会先运行测试、检查类型并构建，成功后只上传 `dist/`。默认更新当前账号下名为 `ember-wilds` 的 Worker。如果同名服务已有其他用途，请先修改 `wrangler.jsonc` 的 `name`。游戏只使用静态资源，无需游戏后端。已有 Cloudflare Pages 项目也可以继续单独部署 `dist/`，本脚本使用独立的 Workers 站点。
+
+终端也可以运行 `npm run deploy`。新下载的项目请先执行 `npm ci`。只想验证构建和配置时运行 `npm run deploy -- --dry-run`，不会发布。
+
+**GitHub 网页发布（可选）**
+
+1. 将项目推送到自己的 GitHub 仓库，默认分支要包含 `.github/workflows/deploy.yml`。
+2. 按 [Cloudflare 官方说明](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) 获取 Account ID，并使用 Edit Cloudflare Workers 模板创建仅限目标账号的 API Token。
+3. 在 GitHub 仓库的 Settings → Secrets and variables → Actions → New repository secret 分别保存 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_API_TOKEN`。不要把令牌写进代码或发到聊天里。
+4. 打开 Actions → Deploy game to Cloudflare → Run workflow，选择可信的发布分支并运行。发布网址见最后一步的日志。此操作发布所选分支，普通推送不会触发部署。
+
+## 联机注意事项
+
 
 加入者的移动会在本机先显示，收到房主确认后自动校正。队友和怪物的位置在两次同步之间平滑过渡。性能面板中的“房主同步间隔”表示近期两次收到状态之间的时间，断流时会随等待时间增加。它不等于往返延迟。
 

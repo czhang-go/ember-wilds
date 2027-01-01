@@ -9,7 +9,10 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "stress": "node --import tsx scripts/stress.ts",
     "typecheck": "tsc --noEmit",
-    "phone": "npm run build && node scripts/phone.mjs"
+    "phone": "npm run build && node scripts/phone.mjs",
+    "predeploy": "npm test && npm run build",
+    "deploy": "npm run deploy:assets --",
+    "deploy:assets": "npm exec --yes --package=node@22.22.0 --package=wrangler@4.177.0 -- wrangler deploy"
   },
   "dependencies": {
     "miniplex": "^2.0.0",
