@@ -31,7 +31,7 @@ function clearDen(g: Game) {
 test('fixed packs start in clear ground, away from the fire and are not raiders', () => {
   const g = createGame(),
     { mobs, p } = g.read()
-  assert.equal(dens.length, 8)
+  assert.equal(dens.length, 14)
   dens.forEach((d, id) => {
     const team = mobs.filter((m) => m.den === id)
     assert.equal(team.length, d.pack.length)

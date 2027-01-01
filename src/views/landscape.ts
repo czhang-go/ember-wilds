@@ -1,7 +1,17 @@
 import { garagePad } from '../mechs'
 import { trail } from '../region'
 import * as T from 'three'
-import { landWidth, landDepth, cliff, height, river, bridges, shore, workshopSite } from '../terrain'
+import {
+  biome,
+  landWidth,
+  landDepth,
+  cliff,
+  height,
+  river,
+  bridges,
+  shore,
+  workshopSite,
+} from '../terrain'
 import { clamp, randomStream, tau } from '../math'
 
 const random = randomStream(739)
@@ -60,6 +70,37 @@ export function bakeLand(g: CanvasRenderingContext2D) {
       let r = (59 + patches * 107 + gold * 49) * (1 - dirt) + (183 + 38 * sand) * dirt + tint
       let green = (106 + patches * 61 + gold * 7) * (1 - dirt) + (144 + 49 * sand) * dirt + tint
       let blue = (57 + patches * 19 - gold * 23) * (1 - dirt) + (95 + 37 * sand) * dirt + tint * 0.63
+      // Blend snow, red sandstone, flower fields and salt grass into the old forest.
+      if (edge >= 0 && (Math.abs(y) > 1690 || Math.abs(x) > 2220)) {
+        const wobble = (coarse - 0.5) * 174 + (middle - 0.5) * 71
+        const coast = clamp((y - 1750 - 64 * Math.sin(x / 155) + wobble) / 390, 0, 1)
+        const frost = clamp((-y - 1760 + 58 * Math.sin(x / 154) + wobble) / 390, 0, 1)
+        const desert =
+          clamp((-x - 2320 + 59 * Math.sin(y / 143) + wobble) / 390, 0, 1) * (1 - frost) * (1 - coast)
+        const flowers =
+          clamp((x - 2320 - 60 * Math.sin(y / 160) + wobble) / 390, 0, 1) * (1 - frost) * (1 - coast)
+        const violet = clamp((coarse * 0.62 + middle * 0.38 - 0.49) * 7, 0, 1)
+        const base = 1 - desert - frost - coast - flowers
+        const soil = 1 - dirt
+        r =
+          r * base +
+          frost * (196 - 75 * dirt + tint * 0.64) +
+          desert * (198 + 33 * dirt + tint) +
+          coast * (86 + 129 * dirt + tint) +
+          flowers * (109 + 75 * dirt + violet * 72 * soil + tint)
+        green =
+          green * base +
+          frost * (222 - 82 * dirt + tint * 0.6) +
+          desert * (103 + 68 * dirt + tint) +
+          coast * (155 + 30 * dirt + tint) +
+          flowers * (159 - 19 * dirt - violet * 49 * soil + tint)
+        blue =
+          blue * base +
+          frost * (236 - 84 * dirt + tint * 0.45) +
+          desert * (46 + 53 * dirt + tint * 0.7) +
+          coast * (111 + 10 * dirt + tint * 0.6) +
+          flowers * (92 + violet * 107 * soil + tint * 0.8)
+      }
       if (edge < 0 && !bridge(x, y)) {
         const d = clamp((-edge + 4 * (middle - 0.5)) / 85, 0, 1)
         r = 87 - d * 64 + tint * 0.34
@@ -160,15 +201,20 @@ export function populate(scene: T.Scene) {
     shrubs = new Scatter()
   const rng = randomStream(7341)
   const earth = new T.MeshLambertMaterial({ flatShading: true })
-  for (let i = 0; i < 13500; i++) {
+  for (let i = 0; i < 29500; i++) {
     const x = (rng() - 0.5) * landWidth,
       z = (rng() - 0.5) * landDepth
     const d = bank(x, z)
     if (d < 18 || bridge(x, z) || road(x, z) < 17 || cliff(x, z)) continue
     const f = noise(x * 0.013, z * 0.013)
     if (f < 0.44) continue
-    const flowering = i % 7 === 0
-    const color = [0xffefbc, 0xffbd31, 0xf6f3dc, 0xe47748][i % 4]
+    const zone = biome(x, z)
+    const flowering =
+      zone === 'bloom' ? i % 2 === 0 : zone === 'snow' || zone === 'dune' ? false : i % 7 === 0
+    const color =
+      zone === 'bloom'
+        ? [0xf9b0ed, 0xf9e3ff, 0xcf94ff][i % 3]
+        : [0xffefbc, 0xffbd31, 0xf6f3dc, 0xe47748][i % 4]
     for (let n = 0; n < 5; n++) {
       const u = x + rng() * 45 - 22,
         v = z + rng() * 45 - 22
@@ -181,7 +227,15 @@ export function populate(scene: T.Scene) {
         12 + rng() * 8,
         8 + rng() * 12,
         16,
-        i % 2 ? 0xb0ba55 : 0x7f9e41,
+        zone === 'snow'
+          ? 0xc6edff
+          : zone === 'dune'
+            ? 0xe0ad55
+            : zone === 'bay'
+              ? 0x66b771
+              : i % 2
+                ? 0xb0ba55
+                : 0x7f9e41,
         rng() * tau,
       )
       if (flowering)
@@ -199,16 +253,23 @@ export function populate(scene: T.Scene) {
           17,
           9 + rng() * 14,
           17,
-          [0x819534, 0x537632, 0x95ab42, 0x738435][(k + i) % 4],
+          zone === 'snow'
+            ? 0xdaf0ff
+            : zone === 'dune'
+              ? 0xa58a43
+              : zone === 'bloom'
+                ? 0xd087bd
+                : [0x819534, 0x537632, 0x95ab42, 0x738435][(k + i) % 4],
           rng() * tau,
         )
       }
   }
-  for (let i = 0; i < 56500; i++) {
+  for (let i = 0; i < 127000; i++) {
     const x = (rng() - 0.5) * landWidth,
       z = (rng() - 0.5) * landDepth,
       d = bank(x, z)
     if (bridge(x, z)) continue
+    const zone = biome(x, z)
     if (d > -6 && d < 24) {
       if (noise(x * 0.02, z * 0.02) > 0.61) {
         for (let n = 0; n < 3; n++)
@@ -225,7 +286,11 @@ export function populate(scene: T.Scene) {
         27 + rng() * 41,
         20 + rng() * 24,
         21 + rng() * 19,
-        [0x827364, 0x978778, 0x817c6b][i % 3],
+        zone === 'dune'
+          ? [0x9c462f, 0x713128, 0xba5a35][i % 3]
+          : zone === 'snow'
+            ? [0x7695a6, 0x8497b5, 0xcdebf5][i % 3]
+            : [0x827364, 0x978778, 0x817c6b][i % 3],
         rng() * tau,
         0.22,
       )

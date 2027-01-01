@@ -3,7 +3,7 @@ import { tr, en, initLanguage, switchLanguage } from './i18n'
 import { heroSelect, skillBar } from './heroUI'
 import { heroes, skillKeys, swordName, type Hero } from './heroes'
 import { materials, symbols, shortfall, unit } from './economy'
-import { drawAtlas, denAt, huntInfo } from './views/atlas'
+import { drawAtlas, targetAt, huntInfo } from './views/atlas'
 import { sites } from './region'
 import { attacks, drone, growth, power, vehiclePower, xpRequired } from './combat'
 import { book, species } from './enemies'
@@ -24,7 +24,7 @@ import { createGame, costs, forms } from './simulation'
 import { atGarage, formName, shifting } from './mechs'
 import { alive, dist } from './math'
 import { monitor } from './performance'
-import { loadScenario, loadTrial } from './scenario'
+import { loadScenario, loadTrial, tours } from './scenario'
 import { createRoom } from './room'
 import { lobby, partyLabel } from './lobby'
 initLanguage()
@@ -38,7 +38,8 @@ let active = !!stress,
   clock = 0
 function setup() {
   if (stress) loadScenario(game, stress)
-  else if (loadTrial(game, query.get('trial'))) zoomForTrial()
+  else if (loadTrial(game, query.get('trial')))
+    zoomForTrial(tours.has(query.get('trial') ?? '') ? 1.48 : 2.3)
 }
 setup()
 const meter = monitor(stress)
@@ -242,13 +243,13 @@ function menu(page = 'craft', selected?: Hero) {
   if (page === 'map') {
     const state = game.read()
     title(
-      '双桥林地　北 ↑',
+      en ? 'Twin Woods · North ↑' : '双桥林地　北 ↑',
       `<canvas id="atlas" width="1080" height="840" style="position:static;width:100%;height:auto;border-radius:10px;cursor:pointer"></canvas>
-      <small><span id="hunt-info"></span><br>${en ? 'Gold dot · You　Red · Raids　Blue · Ore　Purple · Gems<br>✦ Walk up to get loot. Chests opened ' : '金点是你，红点是来袭敌人，青色菱形是矿石，紫色菱形是星晶。<br>✦ 靠近拾取战利品或开启补给箱　已开 '}${state.looted.size} / ${sites.length}</small>`,
+      <small><span id="hunt-info"></span>${en ? 'Gold dot · You　Red · Raids　Blue · Ore　Purple · Gems<br>✦ Walk up to get loot. Chests opened ' : '金点是你，红点是来袭敌人，青色菱形是矿石，紫色菱形是星晶。<br>✦ 靠近拾取战利品或开启补给箱　已开 '}${state.looted.size} / ${sites.length}</small>`,
     )
     const map = el('atlas') as HTMLCanvasElement
     map.onclick = (e) => {
-      const id = denAt(map, e)
+      const id = targetAt(map, e)
       tracked = tracked === id ? -1 : id
       paintMap()
     }

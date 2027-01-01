@@ -1,12 +1,12 @@
 // Coordinates are shared by the ground mesh, navigation and the atlas.
-export const limitX = 2600,
-  limitY = 1950
+export const limitX = 3950,
+  limitY = 3000
 export const landWidth = (limitX + 100) * 2,
   landDepth = (limitY + 150) * 2
 export const inBounds = (x: number, y: number) => Math.abs(x) <= limitX && Math.abs(y) <= limitY
 export const workshopSite = { x: 47, y: -192 }
 export const river = (y: number) => -420 + 60 * Math.sin(y / 210)
-export const bridges = [-1280, 0, 590, 1430]
+export const bridges = [-2270, -1280, 0, 590, 1430, 2330]
 export function nearestBridge(y: number) {
   return bridges.reduce((best, b) => (Math.abs(b - y) < Math.abs(best - y) ? b : best))
 }
@@ -16,6 +16,11 @@ export const lakes = [
   { name: '月湾湖', x: 1560, y: -1330, rx: 400, ry: 285 },
   { name: '芦苇泽', x: -1900, y: 1050, rx: 315, ry: 378 },
   { name: '镜花池', x: 1920, y: 1015, rx: 240, ry: 185 },
+  { name: '冰镜湖', x: 1010, y: -2640, rx: 415, ry: 224 },
+  { name: '琥珀泉', x: -2930, y: -1590, rx: 393, ry: 325 },
+  { name: '星落湖', x: 3140, y: 955, rx: 415, ry: 344 },
+  { name: '千帆湾', x: 2290, y: 2510, rx: 445, ry: 302 },
+  { name: '莲叶泽', x: -1520, y: 2440, rx: 460, ry: 306 },
 ]
 export const ridges = [
   // x bounds, y bounds, height, ramp end (-1 west or 1 east)
@@ -28,6 +33,14 @@ export const ridges = [
   [1630, 2350, -790, -250, 84, -1],
   [650, 1430, 1230, 1700, 91, -1],
   [-2080, -1130, -1800, -1430, 79, 1],
+  [-3380, -2640, -970, -277, 92, 1],
+  [-3360, -2600, 420, 1050, 83, -1],
+  [-2330, -1150, -2900, -2400, 104, 1],
+  [1820, 3130, -2860, -2380, 94, -1],
+  [2710, 3480, -1090, -332, 85, -1],
+  [2640, 3330, 1540, 1910, 92, 1],
+  [-3370, -2570, 2270, 2800, 94, 1],
+  [40, 1190, 2200, 2770, 100, -1],
 ]
 const sat = (n: number) => Math.max(0, Math.min(1, n))
 export function shore(x: number, y: number) {
@@ -82,12 +95,30 @@ export function flat(x: number, y: number) {
   }
   return !blocked(x, y)
 }
+// Wavy biome edges keep adjoining regions from forming straight bands.
+export function biome(x: number, y: number) {
+  if (y < -1960 + 58 * Math.sin(x / 154)) return 'snow'
+  if (y > 1950 + 64 * Math.sin(x / 155)) return 'bay'
+  if (x < -2520 + 59 * Math.sin(y / 143)) return 'dune'
+  if (x > 2520 + 60 * Math.sin(y / 160)) return 'bloom'
+  return 'woods'
+}
 export function district(x: number, y: number) {
   if (Math.hypot(x - 609, y - 664) < 86) return '湖心岛'
   if (shore(x, y) < 70)
     return (
       lakes.find((l) => Math.abs(x - l.x) < l.rx + 120 && Math.abs(y - l.y) < l.ry + 120)?.name ?? '湖岸'
     )
+  switch (biome(x, y)) {
+    case 'snow':
+      return '极光雪原'
+    case 'bay':
+      return '南海群湾'
+    case 'dune':
+      return '赤沙峡谷'
+    case 'bloom':
+      return '紫藤花林'
+  }
   if (x < -1500 && y < -300) return '苍松山脊'
   if (x < -1400 && y < 550) return '金穗原'
   if (x < -1400 && y > 550) return '赤枫林'

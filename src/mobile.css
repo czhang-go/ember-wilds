@@ -199,6 +199,19 @@
 #controls .placing .confirm:disabled {
   background: #6f3730;
 }
+/* Keep map targets in place as the selected pack or chest changes. */
+#hunt-info {
+  display: block;
+  min-height: 3lh;
+}
+@media (max-width: 660px) {
+  #hunt-info {
+    min-height: 5lh;
+  }
+  html:lang(en) #hunt-info {
+    min-height: 6lh;
+  }
+}
 .mobile dialog {
   width: min(620px, 94vw);
   max-height: calc(100% - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));

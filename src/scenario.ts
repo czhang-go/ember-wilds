@@ -21,6 +21,14 @@ export function loadScenario(game: Game, count: number) {
   }
 }
 
+// Exploration trials start beside each landmark with the same controls as a normal flight mech.
+export const tours = new Map([
+  ['snow', { x: 268, y: -2190 }],
+  ['dune', { x: -2930, y: -446 }],
+  ['bloom', { x: 3060, y: -532 }],
+  ['bay', { x: 1580, y: 2540 }],
+])
+
 // A fresh, opt-in test drive. Use the real recipes and leave the starting inventory intact.
 export function loadTrial(game: Game, key: string | null) {
   const { p, nodes, mobs, bag, helpers } = game.read()
@@ -60,13 +68,18 @@ export function loadTrial(game: Game, key: string | null) {
     }
     return true
   }
-  const mode = ['tank', 'artillery', 'assault', 'amphibious', 'flight'].indexOf(key ?? '')
+  const tour = tours.get(key ?? '')
+  const mode = tour ? 4 : ['tank', 'artillery', 'assault', 'amphibious', 'flight'].indexOf(key ?? '')
   if (mode < 0) return false
   Object.assign(p, { x: 123, y: -114 })
   buy('制造坦克')
   if (mode === 4) for (const name of forms.slice(1, 4)) buy(name)
   if (mode) buy(forms[mode])
   game.press('f')
+  if (tour) {
+    Object.assign(p, tour)
+    Object.assign(game.read().tank!, tour)
+  }
   if (mode === 4) return true
   const arena = mode === 3 ? { x: 136, y: 536 } : { x: 84, y: 35 }
   Object.assign(game.read().tank!, arena)

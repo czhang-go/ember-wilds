@@ -1,4 +1,4 @@
-import { ridges, height, cliff } from './terrain'
+import { biome, ridges, height, cliff } from './terrain'
 export function paintRelief(g: CanvasRenderingContext2D, rand: () => number) {
   for (const [west, east, north, south, peak, side] of ridges) {
     for (let y = north - 30; y < south + 30; y += 5)
@@ -6,13 +6,24 @@ export function paintRelief(g: CanvasRenderingContext2D, rand: () => number) {
         const h = height(x, y)
         if (h <= 0) continue
         const edge = cliff(x, y),
+          zone = biome(x, y),
           ramp = (side < 0 ? x - west : east - x) < 235
         g.fillStyle = edge
-          ? ['#655848', '#88715b', '#78604c', '#a18868'][Math.min(3, Math.floor((h / peak) * 4))]
+          ? zone === 'snow'
+            ? '#718595'
+            : zone === 'dune'
+              ? '#963d23'
+              : ['#655848', '#88715b', '#78604c', '#a18868'][Math.min(3, Math.floor((h / peak) * 4))]
           : ramp
             ? '#c69957cc'
             : h === peak
-              ? '#c5ce534a'
+              ? zone === 'snow'
+                ? '#e8faff44'
+                : zone === 'dune'
+                  ? '#ffd08637'
+                  : zone === 'bloom'
+                    ? '#e2abfe29'
+                    : '#c5ce534a'
               : '#d1ba79'
         g.fillRect(x, y, 5.1, 5.1)
       }

@@ -29,7 +29,7 @@ export class World {
   private scene = new T.Scene()
   private updateLandmarks = landmarks(this.scene)
   private woodland = new WoodlandView(this.scene)
-  private ground: T.Mesh
+  private ground: T.Group
   private water: WaterView
   private camera = new T.OrthographicCamera(-1, 1, 1, -1, 1, 5000)
   private sun = new T.DirectionalLight(0xffebbc, 2.05)
@@ -55,22 +55,32 @@ export class World {
     this.scene.background = new T.Color(0x173639)
     const tex = new T.CanvasTexture(land)
     tex.colorSpace = T.SRGBColorSpace
-    const geometry = new T.PlaneGeometry(landWidth, landDepth, 376, 292)
-    const vertices = geometry.attributes.position
-    for (let i = 0; i < vertices.count; i++)
-      vertices.setZ(i, height(vertices.getX(i), -vertices.getY(i)))
-    geometry.computeVertexNormals()
-    const ground = new T.Mesh(
-      geometry,
-      new T.MeshLambertMaterial({ map: tex, color: 0xdad9d0, flatShading: true }),
-    )
-    this.scene.add(mapFringe(tex, geometry.parameters.width, geometry.parameters.height))
+    // Keep the terrain sampling step close to 14 units, culling tiles outside the camera.
+    const ground = new T.Group()
+    const material = new T.MeshLambertMaterial({ map: tex, color: 0xdad9d0, flatShading: true })
+    const size = 900
+    for (let x = 0; x < landWidth; x += size)
+      for (let y = 0; y < landDepth; y += size) {
+        const geometry = new T.PlaneGeometry(size, size, 64, 64)
+        geometry.translate(x + size / 2 - landWidth / 2, landDepth / 2 - y - size / 2, 0)
+        const { position, uv } = geometry.attributes
+        for (let i = 0; i < position.count; i++) {
+          const u = position.getX(i),
+            v = position.getY(i)
+          position.setZ(i, height(u, -v))
+          uv.setXY(i, 0.5 + u / landWidth, 0.5 + v / landDepth)
+        }
+        geometry.computeVertexNormals()
+        const tile = new T.Mesh(geometry, material)
+        tile.receiveShadow = true
+        ground.add(tile)
+      }
+    this.scene.add(mapFringe(tex, landWidth, landDepth))
     this.ground = ground
     this.water = new WaterView(this.scene, tex, depth)
     populate(this.scene)
     r.info.autoReset = false
     ground.rotation.x = -pi / 2
-    ground.receiveShadow = true
     this.sun.castShadow = true
     this.sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048)
     Object.assign(this.sun.shadow.camera, {
@@ -243,9 +253,12 @@ export class World {
     }
     this.woodland.render(nodes, p, w, h, this.pitch)
     this.camp.render(base, workshop, builds, preview, t)
-    const frogs = mobs.filter((m) => (m.frogUntil ?? 0) > time)
+    const visibleMobs = mobs.filter(
+      (m) => Math.abs(m.x - p.x) < w / 2 + 180 && Math.abs(m.y - p.y) * this.pitch < h / 2 + 360,
+    )
+    const frogs = visibleMobs.filter((m) => (m.frogUntil ?? 0) > time)
     this.wildlife.render(
-      frogs.length ? mobs.filter((m) => (m.frogUntil ?? 0) <= time) : mobs,
+      frogs.length ? visibleMobs.filter((m) => (m.frogUntil ?? 0) <= time) : visibleMobs,
       p,
       t,
       dt,

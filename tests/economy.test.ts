@@ -91,12 +91,12 @@ test('garage upgrades require rare materials and reject stale orders', () => {
     assert.equal(g.read().tank?.mode, i + 1)
   }
 })
-test('six remote crystal veins have accessible mining positions and a three day regrowth time', () => {
+test('twelve remote crystal veins have accessible mining positions and a three day regrowth time', () => {
   const g = createGame()
   const { p, bag, nodes, mobs } = g.read()
   for (const m of [...mobs]) g.ecs.world.remove(m)
   const veins = nodes.filter((n) => n.crystal)
-  assert.equal(veins.length, 6)
+  assert.equal(veins.length, 12)
   for (const ore of veins) {
     assert.ok(Math.hypot(ore.x, ore.y) > 1400)
     const angles = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8)
@@ -120,7 +120,7 @@ test('six remote crystal veins have accessible mining positions and a three day 
     assert.equal(ore.hp, 0)
     assert.ok(ore.regrow > 3 * DAY_SECONDS - 1 && ore.regrow <= 3 * DAY_SECONDS)
   }
-  assert.deepEqual(bag, [12, 32, 12, 1, 6])
+  assert.deepEqual(bag, [12, 56, 12, 1, 12])
   veins[0].regrow = 0.02
   advance(g, 0.05)
   assert.equal(veins[0].hp, 3)

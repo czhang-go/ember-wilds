@@ -80,7 +80,7 @@ export class WaterView {
     renderer: T.WebGLRenderer,
     scene: T.Scene,
     camera: T.OrthographicCamera,
-    ground: T.Mesh,
+    ground: T.Object3D,
     t: number,
   ) {
     this.time.value = t

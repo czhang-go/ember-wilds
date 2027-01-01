@@ -1,9 +1,15 @@
 import { dens, ranks, timeLeft, guardReward } from '../hunts'
 import { dist } from '../math'
 import { en, tr } from '../i18n'
-import { sites } from '../region'
-import { bridges, landDepth, landWidth, lakes, river } from '../terrain'
+import { sites, chest, supplies } from '../region'
+import { biome, bridges, landDepth, landWidth, lakes, river } from '../terrain'
 import type { Snapshot } from '../simulation'
+
+// One index keeps map hit testing, the selected icon and the compass in sync.
+export const mapTargets = [
+  ...dens.map((den) => ({ ...den, color: ranks[den.tier].color })),
+  ...sites.map((site) => ({ ...site, ...chest(site), color: '#ffda79' })),
+]
 
 // North-up map. Draw the actual living canopy each time the player opens the atlas.
 export function drawAtlas(
@@ -45,13 +51,14 @@ export function drawAtlas(
       g.restore()
       continue
     }
-    const r = 12 * n.size
-    const pine = n.grove === 'pine',
+    const r = 8.8 * n.size
+    const zone = biome(n.x, n.y)
+    const pine = zone === 'snow' || n.grove === 'pine',
       maple = n.grove === 'maple'
     disc(x, y + 2, r + 2, '#152e23b8')
     if (pine) {
       for (let i = 0; i < 2; i++) {
-        g.fillStyle = i ? '#548666' : '#133f35'
+        g.fillStyle = i ? (zone === 'snow' ? '#cef5ff' : '#548666') : '#133f35'
         g.beginPath()
         g.moveTo(x - r + i * 2, y + r * 0.8 - i * 3)
         g.lineTo(x, y - r * 1.5 + i)
@@ -60,16 +67,16 @@ export function drawAtlas(
       }
     } else {
       disc(x, y, r, maple ? '#a4482a' : '#406435')
-      disc(x - 1, y - 3, r * 0.8, maple ? '#e38938' : '#93af46')
+      disc(x - 1, y - 3, r * 0.8, zone === 'bloom' ? '#ed99ed' : maple ? '#e38938' : '#93af46')
     }
   }
   for (const b of bridges) {
     const x = X(river(b)),
       y = Y(b)
     g.fillStyle = '#523921'
-    g.fillRect(x - 24, y - 9, 48, 18)
+    g.fillRect(x - 17, y - 7, 34, 14)
     g.fillStyle = '#dca865'
-    for (let i = -23; i < 24; i += 5) g.fillRect(x + i, y - 7, 4, 14)
+    for (let i = -16; i < 17; i += 4) g.fillRect(x + i, y - 6, 3, 12)
   }
   function text(x: number, y: number, s: string, color: string, size = 22) {
     s = tr(s)
@@ -83,39 +90,51 @@ export function drawAtlas(
     g.fillStyle = color
     g.fillText(s, X(x), Y(y), en ? 132 : undefined)
   }
-  for (const l of lakes) text(l.x, l.y - (l === lakes[0] ? (en ? 180 : 116) : 0), l.name, '#c8ffff')
+  for (const l of lakes)
+    if (!compact || Math.abs(l.x) > 2500 || Math.abs(l.y) > 1950) text(l.x, l.y, l.name, '#ccffff', 18)
   for (const [x, y, name] of [
-    [-1900, -1370, '苍松山脊'],
-    [2040, -549, '东岩岭'],
-    [-1030, 340, '西岭'],
-    [790, -110, '双峰峡谷'],
-    [20, 1650, '南风草甸'],
-    [0, -1700, '北境林海'],
-    [1114, 1030, '湖岸草原'],
+    [98, -2850, '极光雪原'],
+    [-3160, -257, '赤沙峡谷'],
+    [3130, -398, '紫藤花林'],
+    [465, 2750, '南海群湾'],
   ] as const)
-    text(x, y, name, '#f1ebc5', 20)
-  for (const [x, y, side] of [
-    [286, -372, 1],
-    [1030, 260, -1],
-    [-795, 370, -1],
-    [-107, -945, 1],
-    [-700, 988, -1],
-    [-1730, -502, -1],
-    [1750, -496, 1],
-    [763, 1450, 1],
-    [-1240, -1570, -1],
-  ] as const)
-    text(x, y, side > 0 ? '→' : '←', '#ffda81', 27)
-  for (const site of sites) {
-    const color = state.looted.has(site.name) ? '#c6cec1' : '#ffd074'
-    // Keep the mine and ruin captions clear of their nearby crystal veins.
-    const dy = site.name === '霜石矿场' ? -335 : -98
-    const dx = site.name === '月湾遗迹' ? 160 : 0
-    text(site.x + dx, site.y + dy, site.name, color, 23)
-    text(site.x, site.y + 45, state.looted.has(site.name) ? '✓' : '✦', color, 31)
+    text(x, y, name, '#fff4d4', 25)
+  if (!compact)
+    for (const [x, y, side] of [
+      [286, -372, 1],
+      [1030, 230, -1],
+      [-795, 370, -1],
+      [-107, -945, 1],
+      [-700, 988, -1],
+      [-1730, -502, -1],
+      [1750, -496, 1],
+      [763, 1450, 1],
+      [-1240, -1570, -1],
+      [-2750, -690, -1],
+      [-3210, 653, 1],
+      [-1280, -2660, -1],
+      [1940, -2630, 1],
+      [2840, -760, 1],
+      [3220, 1750, -1],
+      [-2700, 2450, -1],
+      [185, 2450, 1],
+    ] as const)
+      text(x, y, side > 0 ? '→' : '←', '#ffda81', 23)
+  for (const [i, site] of sites.entries()) {
+    const { x, y } = chest(site),
+      selected = tracked === dens.length + i
+    const open = state.looted.has(site.name)
+    const color = open ? '#a6c7bd' : '#ffce55'
+    if (selected) disc(X(x), Y(y), 26, '#fff9d6')
+    disc(X(x), Y(y), 18, '#192926')
+    disc(X(x), Y(y), 15, color)
+    disc(X(x), Y(y), 12, '#493622')
+    text(x, y, open ? '✓' : '✦', open ? '#acddd0' : '#ffe895', 21)
+    if (selected || ['keep', 'sun', 'stars', 'beacon'].includes(site.kind))
+      text(x, y - 235, site.name, '#ffe396', 20)
   }
-  text(50, -192, '机械库', '#f7eac0', 20)
-  text(0, 135, '营火', '#ffcd62')
+  text(10, -219, '机械库', '#f7eac0', 18)
+  text(0, 215, '营火', '#ffcd62', 18)
   disc(X(0), Y(0), 11, '#732d17')
   disc(X(0), Y(0), 7, '#ff7843')
   for (const m of state.mobs) if (m.raid) disc(X(m.x), Y(m.y), 8, '#ff5f50')
@@ -174,11 +193,11 @@ export function drawAtlas(
   disc(x, y, 4, '#fffce1')
 }
 
-export function denAt(canvas: HTMLCanvasElement, event: MouseEvent) {
+export function targetAt(canvas: HTMLCanvasElement, event: MouseEvent) {
   const box = canvas.getBoundingClientRect()
   let best = Math.max(22, box.width * 0.029),
     index = -1
-  dens.forEach((den, id) => {
+  mapTargets.forEach((den, id) => {
     const dx = box.left + box.width * (0.5 + den.x / landWidth) - event.clientX
     const dy = box.top + box.height * (0.5 + den.y / landDepth) - event.clientY
     const d = Math.hypot(dx, dy)
@@ -197,8 +216,24 @@ export function huntInfo(state: Snapshot, id: number) {
       names +
       '<br>' +
       (en
-        ? 'Tap a beast mark to see prizes and follow the arrow. Gray marks show when beasts return.'
-        : '点兽头看掉落并标记方向。灰色标记显示刷新时间。')
+        ? 'Tap a beast or a gold star to track it. Gray means the pack is gone.'
+        : '点兽头看掉落，点金星追踪补给。灰色兽头显示刷新时间。')
+    )
+  }
+  if (id >= dens.length) {
+    const site = sites[id - dens.length],
+      prize = supplies[site.kind]
+    const reward = state.looted.has(site.name)
+      ? en
+        ? 'Opened'
+        : '已开启'
+      : tr(prize.label) + ' +' + prize.amount
+    const metres = Math.round(dist(chest(site), state.p) / 10)
+    return (
+      `<b style="color:#ffda79">✦ ${tr(site.name)}</b>　${metres} m　${reward}<br>` +
+      (en
+        ? 'Follow the arrow. Land or walk up to the chest. Tap again to stop.'
+        : '跟随箭头靠近箱子，飞行中请先降落。再点一次取消标记。')
     )
   }
   const d = dens[id],

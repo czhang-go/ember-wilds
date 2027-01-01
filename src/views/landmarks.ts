@@ -150,6 +150,115 @@ function mine() {
     s.oval(0x5beee2, Math.sin(i * 5) * 9, 29, 73 + Math.cos(i * 5) * 8, 6, 10, 5, 0.3 * i, 0.2 * i)
   return s
 }
+// Four skyline landmarks. Their front steps leave the supply chest clear.
+function keep() {
+  const s = new Sculpt()
+  for (const k of sides) {
+    s.rod(0x566783, v(k * 39, 0, 0), v(k * 39, 106, 0), 26, 21, 10)
+      .rod(0x99b4bb, v(k * 39, 78, 0), v(k * 39, 85, 0), 26, 26, 10)
+      .rod(slate, v(k * 39, 104, 0), v(k * 39, 162, 0), 33, 1, 10)
+      .rod(0xe1f6ff, v(k * 39, 120, 0), v(k * 39, 163, 0), 26, 1, 10)
+      .rod(brass, v(k * 39, 162, 0), v(k * 39, 181, 0), 2)
+      .block(0xcb3a3a, k * 39 + 12, 175, 0, 25, 12, 3, 0.08)
+    for (const y of [46, 91]) s.block(0xffca65, k * 39, y, 23, 7, 15, 4)
+  }
+  s.block(0x667893, 0, 37, 0, 78, 74, 34)
+    .block(0xe1f6ff, 0, 75, 0, 54, 6, 40)
+    .block(beam, 0, 25, 19, 35, 50, 8)
+    .block(wood, 0, 22, 24, 26, 43, 4)
+  for (const k of sides) s.block(brass, 0, 23 + 12 * k, 26, 28, 4, 3)
+  for (let i = -1; i <= 1; i++) s.block(0xcbdde4, i * 16, 82, 0, 11, 11, 31)
+  return s
+}
+function sunTemple() {
+  const s = new Sculpt()
+  for (let i = 0; i < 6; i++)
+    s.block(i % 2 ? 0xca7644 : 0xe9a952, 0, 5 + i * 10, 0, 132 - 13 * i, 10, 103 - 13 * i)
+  for (const k of sides)
+    s.rod(0x9b4936, v(k * 51, 10, 0), v(k * 51, 92, 0), 14, 7, 4)
+      .rod(brass, v(k * 51, 91, 0), v(k * 51, 115, 0), 10, 0, 4)
+      .block(0x1a6268, k * 28, 44, 25, 8, 20, 5)
+  for (let i = 0; i < 12; i++) {
+    const a = (i * tau) / 12
+    s.block(i % 2 ? 0xffaf28 : 0xffdf71, 34 * Math.sin(a), 98 + 34 * Math.cos(a), 0, 17, 10, 15, -a).rod(
+      0xf88723,
+      v(38 * Math.sin(a), 98 + 38 * Math.cos(a), 0),
+      v(51 * Math.sin(a), 98 + 51 * Math.cos(a), 0),
+      6,
+      0,
+    )
+  }
+  s.rod(0xffb323, v(0, 98, -10), v(0, 98, 10), 23, 23, 12).rod(
+    0xffee91,
+    v(0, 98, 10),
+    v(0, 98, 15),
+    19,
+    16,
+    12,
+  )
+  return s
+}
+function starTower() {
+  const s = new Sculpt().profile(
+    slate,
+    [
+      [0, 68, 68],
+      [16, 62, 62],
+      [24, 43, 43],
+      [60, 30, 30],
+      [77, 48, 48],
+    ],
+    12,
+  )
+  for (const y of [16, 64, 80]) s.rod(brass, v(0, y), v(0, y + 4), 49, 49, 12)
+  for (let j = 0; j < 8; j++) {
+    const a = (tau * j) / 8
+    s.rod(
+      0x7265bb,
+      v(42 * Math.sin(a), 19, 42 * Math.cos(a)),
+      v(36 * Math.sin(a), 66, 36 * Math.cos(a)),
+      8,
+      7,
+    )
+  }
+  return s.rod(0x367fb5, v(0, 85), v(0, 124), 1, 21).rod(0x99ffff, v(0, 124), v(0, 159), 21, 1)
+}
+function orbit() {
+  const s = new Sculpt()
+  for (const k of sides)
+    for (let j = 0; j < 28; j++) {
+      const at = (n: number) =>
+        v(
+          (46 + k * 5) * Math.sin((n * tau) / 28),
+          k * 33 * Math.cos((n * tau) / 28),
+          34 * Math.cos((n * tau) / 28),
+        )
+      s.rod(k > 0 ? 0xffd37e : 0xa5c7f2, at(j), at(j + 1), 2.4)
+      if (j === 0) s.oval(k > 0 ? 0xff9651 : 0x66fffb, ...at(j).toArray(), 8, 8, 8)
+    }
+  return s
+}
+function beacon() {
+  const s = new Sculpt()
+  for (let j = 0; j < 5; j++)
+    s.rod(j % 2 ? 0xc83927 : 0xffedd4, v(0, j * 26), v(0, j * 26 + 26), 43 - j * 3, 40 - j * 3, 14)
+  s.block(wood, 0, 19, 40, 23, 36, 6)
+    .block(slate, 0, 79, 34, 12, 19, 6)
+    .rod(slate, v(0, 127), v(0, 135), 40, 40, 14)
+    .rod(0xffe274, v(0, 135), v(0, 166), 20, 20, 12)
+    .rod(0xcb392a, v(0, 166), v(0, 196), 34, 3, 12)
+    .oval(brass, 0, 196, 0, 5, 7, 5)
+  for (let i = 0; i < 8; i++) {
+    const a = (i * tau) / 8
+    s.rod(
+      slate,
+      v(23 * Math.sin(a), 134, 23 * Math.cos(a)),
+      v(23 * Math.sin(a), 167, 23 * Math.cos(a)),
+      2,
+    )
+  }
+  return s
+}
 function supplyBox() {
   const s = new Sculpt().block(wood, 0, 10, 0, 39, 20, 25).block(cut, 0, 23, 0, 40, 9, 27)
   for (const k of sides) s.block(brass, k * 14, 15, 0, 4, 27, 29)
@@ -157,6 +266,10 @@ function supplyBox() {
 }
 export function landmarks(scene: T.Scene) {
   const shapes = {
+    keep: keep().geometry(),
+    sun: sunTemple().geometry(),
+    stars: starTower().geometry(),
+    beacon: beacon().geometry(),
     mill: mill().geometry(),
     ruin: ruin().geometry(),
     camp: camp().geometry(),
@@ -179,12 +292,27 @@ export function landmarks(scene: T.Scene) {
     mesh(shapes[s.kind], s.x, h, s.y)
     return {
       name: s.name,
+      rings: s.kind === 'stars' ? mesh(orbit().geometry(), s.x, h + 122, s.y) : null,
+      lens:
+        s.kind === 'beacon'
+          ? mesh(
+              new Sculpt()
+                .block(slate, 0, 0, -16, 34, 28, 13)
+                .oval(0xfffaaf, 0, 0, 24, 10, 10, 7)
+                .geometry(),
+              s.x,
+              h + 151,
+              s.y,
+            )
+          : null,
       rotor: s.kind === 'mill' ? mesh(blades, s.x, h + 83, s.y + 51) : null,
       box: mesh(box, c.x, height(c.x, c.y), c.y),
     }
   })
   return (t: number, looted: ReadonlySet<string>) => {
     for (const m of models) {
+      if (m.rings) m.rings.rotation.y = t * 0.72
+      if (m.lens) m.lens.rotation.y = t * 1.6
       if (m.rotor) m.rotor.rotation.z = t * 0.59 + 0.4
       m.box.visible = !looted.has(m.name)
     }

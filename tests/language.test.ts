@@ -4,7 +4,8 @@ import { en, english, setLanguage, tr } from '../src/i18n'
 import { heroes, roster, skills, swordName } from '../src/heroes'
 import { book, species } from '../src/enemies'
 import { sites, chest } from '../src/region'
-import { lakes, district } from '../src/terrain'
+import { dens } from '../src/hunts'
+import { lakes, district, limitX, limitY } from '../src/terrain'
 import { materials, shortfall, costs } from '../src/economy'
 import { createGame, forms } from '../src/simulation'
 import { loadTrial } from '../src/scenario'
@@ -29,9 +30,9 @@ test('heroes, skills, enemies, materials and map names all have English labels',
     }
   }
   for (const id of species) checkEnglish(...[id, book[id].role, book[id].tip].map(english))
-  for (const site of [...sites, ...lakes]) checkEnglish(english(site.name))
-  for (let x = -2500; x <= 2500; x += 150)
-    for (let y = -1800; y <= 1800; y += 150) checkEnglish(english(district(x, y)))
+  for (const site of [...sites, ...lakes, ...dens]) checkEnglish(english(site.name))
+  for (let x = -limitX; x <= limitX; x += 150)
+    for (let y = -limitY; y <= limitY; y += 150) checkEnglish(english(district(x, y)))
   checkEnglish(...[...materials, ...forms].map(english))
 })
 test('switching text leaves hero, inventory, cooldowns and recipe IDs untouched', () => {

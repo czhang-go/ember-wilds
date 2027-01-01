@@ -1,3 +1,4 @@
+import { mapTargets } from './views/atlas'
 import { dens, ranks, denScale, relics, timeLeft, dropLife } from './hunts'
 import { en, tr } from './i18n'
 import { heroes, skills, swordName } from './heroes'
@@ -62,9 +63,9 @@ function changeZoom(factor: number) {
   magnification = clamp(magnification * factor, 0.94, 2.5)
   zoom = cameraScale()
 }
-export function zoomForTrial() {
+export function zoomForTrial(zoomLevel = 2.3) {
   if (mobile) return
-  magnification = 2.3
+  magnification = zoomLevel
   zoom = cameraScale()
 }
 window.addEventListener('resize', () => {
@@ -532,7 +533,7 @@ export function draw(
     label(text, a.x, a.y + 31, 12, '#c8d5d5')
   }
   if (tracked >= 0) {
-    const d = dens[tracked],
+    const d = mapTargets[tracked],
       a = screen(d),
       length = dist(d, p)
     const dx = a.x - W / 2,
@@ -540,9 +541,16 @@ export function draw(
     const rx = mobile ? Math.max(78, W / 2 - 85) : W * 0.35
     const ry = mobile ? Math.max(60, H / 2 - (H > W ? 270 : 118)) : H * 0.26
     const k = Math.hypot(dx / rx, dy / ry)
-    if (k > 1 && length > 210) {
+    if (tracked >= dens.length && k <= 1 && length > 56) {
+      const text = tr(d.name)
+      const width = textWidth(text, 12) + 16
+      const yy = a.y - 56 * zoom - 14
+      rect(a.x - width / 2, yy - 11, width, 22, '#172a2aeb', 7, d.color)
+      label(text, a.x, yy, 12, d.color)
+    }
+    if (k > 1 && (length > 210 || tracked >= dens.length)) {
       const text = tr(d.name) + ' ' + Math.round(length / 10) + 'm'
-      const tone = ranks[d.tier].color
+      const tone = d.color
       const w = textWidth(text, 12) + 34
       const portrait = mobile && H > W
       const x = portrait ? safe.left + 8 + w / 2 : W / 2 + dx / k

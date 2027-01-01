@@ -2,7 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { randomStream, tau } from '../math'
 import type { Resource, Player } from '../ecs'
-import { height } from '../terrain'
+import { biome, height } from '../terrain'
 
 const V = T.Vector3
 type Vec = T.Vector3
@@ -275,32 +275,52 @@ export class WoodlandView {
         rocks.put(root.matrix, col)
         continue
       }
+      const zone = biome(o.x, o.y)
       const v = Math.abs(Math.sin(o.x * 12.3 + o.y * 7.6) * 4132) % 1
       if (
-        o.grove === 'pine'
-          ? v < 0.9
-          : o.grove === 'birch'
-            ? v < 0.18
-            : o.grove === 'maple'
-              ? v < 0.12
-              : v < 0.66
+        zone === 'snow'
+          ? true
+          : zone === 'bloom'
+            ? false
+            : o.grove === 'pine'
+              ? v < 0.9
+              : o.grove === 'birch'
+                ? v < 0.18
+                : o.grove === 'maple'
+                  ? v < 0.12
+                  : v < 0.66
       ) {
         this.pine.put(root.matrix, col)
-        this.needles.put(root.matrix, col.setHex(v < 0.3 ? 0x5e885e : 0x899d4c))
+        this.needles.put(
+          root.matrix,
+          zone === 'snow'
+            ? col.setHex(v < 0.34 ? 0x80b9bb : 0xd0f5ff).multiplyScalar(2.15)
+            : col.setHex(v < 0.3 ? 0x5e885e : 0x899d4c),
+        )
       } else {
         this.birch.put(root.matrix, col)
         this.leaves.put(
           root.matrix,
           col.setHex(
-            o.grove === 'maple'
-              ? v < 0.54
-                ? 0xff9b32
-                : 0xe86029
-              : v < 0.38
-                ? 0xf3c749
+            zone === 'bloom'
+              ? v < 0.4
+                ? 0xe9a2ff
                 : v < 0.7
-                  ? 0x9fb955
-                  : 0xccce6a,
+                  ? 0xfa9bcc
+                  : 0xb98aee
+              : zone === 'bay'
+                ? v < 0.5
+                  ? 0x61bd78
+                  : 0xafe760
+                : o.grove === 'maple'
+                  ? v < 0.54
+                    ? 0xff9b32
+                    : 0xe86029
+                  : v < 0.38
+                    ? 0xf3c749
+                    : v < 0.7
+                      ? 0x9fb955
+                      : 0xccce6a,
           ),
         )
       }
