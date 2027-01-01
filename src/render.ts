@@ -44,8 +44,15 @@ window.onresize = resize
 
 export const mouse = pos(-100, -100)
 export function pointer(e: PointerEvent) {
-  mouse.x = e.clientX / S
-  mouse.y = e.clientY / S
+  if (mobile) {
+    const box = canvas.getBoundingClientRect()
+    mouse.x = ((e.clientX - box.left) * W) / box.width
+    mouse.y = ((e.clientY - box.top) * H) / box.height
+  } else {
+    mouse.x = e.clientX / S
+    mouse.y = e.clientY / S
+  }
+  return mouse
 }
 let buttons: { x: number; y: number; w: number; h: number; k: string }[] = []
 export function buttonAtPointer() {

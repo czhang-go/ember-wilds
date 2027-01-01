@@ -1,4 +1,6 @@
 import { initLanguage, en } from './i18n'
+import { mobile, protectGameViewport } from './device'
+if (mobile) protectGameViewport()
 initLanguage()
 const boot = document.getElementById('boot')!
 const meter = boot.querySelector('progress')!

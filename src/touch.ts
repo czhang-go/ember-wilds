@@ -83,10 +83,11 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
   function steer(e: PointerEvent) {
     if (joystick !== e.pointerId) return
     const box = stick.getBoundingClientRect()
-    const dx = e.clientX - box.left - box.width / 2,
-      dy = e.clientY - box.top - box.height / 2
+    const unit = stick.offsetWidth / box.width
+    const dx = (e.clientX - box.left - box.width / 2) * unit,
+      dy = (e.clientY - box.top - box.height / 2) * unit
     const d = Math.hypot(dx, dy),
-      r = box.width * 0.33
+      r = stick.offsetWidth * 0.33
     const k = clamp((d - 5) / (r - 5), 0, 1) / (d || 1)
     input.stick = pos(dx * k, dy * k)
     knob.style.transform = 'translate(' + dx * k * r + 'px,' + dy * k * r + 'px)'
@@ -188,21 +189,14 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
   })
   function tap(e: PointerEvent) {
     const { p, mobs, nodes, riding } = game.read()
-    pointer(e)
-    const point = pos(e.clientX, e.clientY)
+    const point = pointer(e)
     // Prefer the visible body over the ground behind a tall model.
     const enemy = nearest(
       point,
-      mobs
-        .filter(alive)
-        .map((o) => ({
-          ...project(
-            o,
-            p,
-            bossType(o.type) ? 78 : o.type === '苔灯蛾' || o.type === '岩炉巨像' ? 46 : 23,
-          ),
-          o,
-        })),
+      mobs.filter(alive).map((o) => ({
+        ...project(o, p, bossType(o.type) ? 78 : o.type === '苔灯蛾' || o.type === '岩炉巨像' ? 46 : 23),
+        o,
+      })),
       20,
     )
     if (p.targeting !== null) {
@@ -246,13 +240,13 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
   canvas.onpointermove = (e) => {
     if (fingers.has(e.pointerId) && !multiTouch && game.read().p.targeting !== null) pointer(e)
     if (fingers.has(e.pointerId) && !multiTouch && game.read().placing)
-      anchor = pick(game.read().p, pos(e.clientX, e.clientY))
+      anchor = pick(game.read().p, pointer(e))
   }
   function release(e: PointerEvent) {
     if (!fingers.delete(e.pointerId)) return
     if (e.type === 'pointerup' && !multiTouch) {
       start()
-      if (game.read().placing) anchor = pick(game.read().p, pos(e.clientX, e.clientY))
+      if (game.read().placing) anchor = pick(game.read().p, pointer(e))
       else tap(e)
     }
     if (!fingers.size) multiTouch = false

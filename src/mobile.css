@@ -1,4 +1,5 @@
 .mobile {
+  touch-action: pan-y;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
   overscroll-behavior: none;
@@ -16,8 +17,10 @@
 .mobile body {
   position: fixed;
   inset: 0;
+  transform-origin: top left;
 }
 .mobile #controls {
+  touch-action: none;
   position: absolute;
   inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);

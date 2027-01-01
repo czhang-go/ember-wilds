@@ -1,18 +1,23 @@
 // Optional browser integration checks. Start Vite first, then run with Playwright and Chrome.
-const { chromium } = require('playwright')
+const { chromium, webkit, devices } = require('playwright')
+const iphone = process.env.WEBKIT === '1'
 const assert = require('node:assert/strict')
 const url = process.argv[2] ?? 'http://127.0.0.1:5173/'
 async function check(browser) {
-  const page = await browser.newPage({
-    viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 2,
-    isMobile: true,
-    hasTouch: true,
-  })
+  const page = await browser.newPage(
+    iphone
+      ? devices['iPhone 13']
+      : {
+          viewport: { width: 390, height: 844 },
+          deviceScaleFactor: 2,
+          isMobile: true,
+          hasTouch: true,
+        },
+  )
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  page.setDefaultTimeout(9000)
-  const cdp = await page.context().newCDPSession(page)
+  page.setDefaultTimeout(iphone ? 60000 : 9000)
+  const cdp = iphone ? null : await page.context().newCDPSession(page)
   await page.addInitScript(() => {
     window.loadSteps = []
     new MutationObserver(() => {
@@ -53,7 +58,7 @@ async function check(browser) {
   }
   async function layout(width, height) {
     await page.setViewportSize({ width, height })
-    await page.waitForFunction((w) => window.innerWidth === w, width)
+    await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height])
     await page.waitForTimeout(90)
     const issues = await page.evaluate(() => {
       const problems = []
@@ -85,12 +90,46 @@ async function check(browser) {
   }
   await open('?lang=zh')
   await snap('select')
-  await page.tap('#fullscreen')
-  await page.waitForFunction(() => document.fullscreenElement !== null)
-  await page.tap('#fullscreen')
-  await page.waitForFunction(() => document.fullscreenElement === null)
+  if (!iphone) {
+    await page.tap('#fullscreen')
+    await page.waitForFunction(() => document.fullscreenElement !== null)
+    await page.tap('#fullscreen')
+    await page.waitForFunction(() => document.fullscreenElement === null)
+  }
   await page.tap('.begin')
   await page.waitForSelector('dialog', { state: 'hidden' })
+  assert.ok(
+    await page.evaluate(() =>
+      ['gesturestart', 'gesturechange'].every(
+        (name) => !document.dispatchEvent(new Event(name, { cancelable: true })),
+      ),
+    ),
+  )
+  if (iphone) {
+    // Rotate and vary the space available under Safari's browser bars.
+    for (const [w, h] of [
+      [390, 664],
+      [844, 390],
+      [844, 338],
+      [390, 844],
+    ]) {
+      await layout(w, h)
+      await page.touchscreen.tap(w / 2, h / 2)
+      await page.touchscreen.tap(w / 2, h / 2)
+      await page.waitForTimeout(320)
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const v = visualViewport
+          const rect = document.querySelector('#hud').getBoundingClientRect()
+          return [v.scale, v.width, v.height, rect.width, rect.height]
+        }),
+        [1, w, h, w, h],
+      )
+    }
+    assert.deepEqual(errors, [])
+    console.log('Passed WebKit iPhone layout, gesture cancellation, rotation and double-tap checks.')
+    return
+  }
   for (const [w, h] of [
     [320, 568],
     [568, 320],
@@ -131,10 +170,68 @@ async function check(browser) {
   assert.ok(await moving())
   await end()
   assert.ok(!(await moving()))
-  await page.touchscreen.tap(190, 300)
-  await page.touchscreen.tap(190, 300)
+  await page.touchscreen.tap(260, 420)
+  await page.touchscreen.tap(260, 420)
+  await cdp.send('Input.synthesizePinchGesture', {
+    x: 260,
+    y: 420,
+    scaleFactor: 2,
+    gestureSourceType: 'touch',
+  })
   await page.waitForTimeout(320)
   assert.equal(await page.evaluate(() => visualViewport.scale), 1)
+  // Reproduce a browser that ignores viewport limits. Both canvases must fit
+  // the *visible* area even when the layout viewport never receives resize.
+  await page.evaluate(() => {
+    const meta = document.querySelector('meta[name=viewport]')
+    if (!meta.content.includes('maximum-scale=1')) throw Error('Missing mobile zoom limit')
+    meta.content = 'width=device-width,initial-scale=1,maximum-scale=5,user-scalable=yes'
+  })
+  // Chrome reapplies updated viewport constraints on a layout resize.
+  await page.setViewportSize({ width: 390, height: 843 })
+  await page.waitForFunction(() => innerHeight === 843)
+  async function forceScale(scale) {
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: scale })
+    await page.waitForFunction((s) => {
+      const v = visualViewport
+      return (
+        Math.abs(s - v.scale) < 0.01 &&
+        ['#hud', 'body > canvas:not(#hud)'].every((selector) => {
+          const r = document.querySelector(selector).getBoundingClientRect()
+          return (
+            Math.abs(r.x - v.offsetLeft) < 1 &&
+            Math.abs(r.y - v.offsetTop) < 1 &&
+            Math.abs(r.width - v.width) < 1 &&
+            Math.abs(r.height - v.height) < 1
+          )
+        })
+      )
+    }, scale)
+  }
+  await forceScale(2)
+  await layout(390, 843)
+  await snap('zoom-protection')
+  await forceScale(1)
+  await layout(844, 390)
+  await forceScale(2)
+  await layout(844, 390)
+  await snap('zoom-wide')
+  await page.tap('[data-action="h"]')
+  await page.waitForSelector('dialog[open]')
+  assert.ok(
+    await page.evaluate(() => {
+      const rect = document.querySelector('dialog').getBoundingClientRect()
+      const v = visualViewport
+      return (
+        rect.left >= v.offsetLeft &&
+        rect.top >= v.offsetTop &&
+        rect.right <= v.offsetLeft + v.width &&
+        rect.bottom <= v.offsetTop + v.height
+      )
+    }),
+  )
+  await page.tap('#close')
+  await forceScale(1)
   await open('?trial=flight&lang=en')
   await page.waitForSelector('[data-action="g"]')
   assert.equal(await page.locator('#hero-skills').isVisible(), false)
@@ -152,10 +249,12 @@ async function check(browser) {
   )
 }
 ;(async () => {
-  const browser = await chromium.launch({
-    channel: 'chrome',
-    args: ['--enable-unsafe-swiftshader', '--no-proxy-server'],
-  })
+  const browser = iphone
+    ? await webkit.launch()
+    : await chromium.launch({
+        channel: 'chrome',
+        args: ['--enable-unsafe-swiftshader', '--no-proxy-server'],
+      })
   try {
     await check(browser)
   } finally {
