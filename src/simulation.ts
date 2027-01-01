@@ -1,0 +1,1318 @@
+import {
+  dens,
+  ranks,
+  offsets,
+  treasure,
+  guardReward,
+  dropLife,
+  relics,
+  armorBonus,
+  type Drop,
+} from './hunts'
+import { english, en, tr } from './i18n'
+import { abilities, heroes, equipHero, skillKeys, swordName, type Hero } from './heroes'
+import {
+  costs,
+  crystalSlot,
+  price,
+  maxWeaponLevel,
+  weaponCosts,
+  robotCost,
+  vehicleCosts,
+  shortfall,
+} from './economy'
+import { resources, sites, supplies, chest } from './region'
+import { attacks, drone, growth, power, vehiclePower, xpRequired } from './combat'
+import { book, isSpecialist, incomingDamage, waves } from './enemies'
+import { navigation } from './navigation'
+import { unitSystems } from './systems'
+import { nearestBridge, height, water, blocked, flat, inBounds, workshopSite } from './terrain'
+import { clear, contact, obstruction, overlaps } from './cover'
+import {
+  registry,
+  type Player,
+  type Preview,
+  type Point,
+  type Entity,
+  type Resource,
+  type Health,
+  type Helper,
+  type Structure,
+  type Tank,
+  type Mob,
+  type MobType,
+  type Effect,
+  type Fallen,
+  type DamageSource,
+  type DamageNotice,
+  type Controls,
+  type Ally,
+  type Species,
+} from './ecs'
+import { pos, dist, nearest, tau, along, alive, randomStream } from './math'
+export const forms = ['坦克', '重炮机甲', '突袭机甲', '两栖机甲']
+export const weaponDelay = [0.62, 0.84, 0.31, 0.4]
+export const DAY_SECONDS = 120
+const RAID_TIMES = [3, 11, 21, 30].map((day) => (day - 1) * DAY_SECONDS)
+export const BOSS_TIME = RAID_TIMES[3]
+export const towerRange = (o: Point) => (height(o.x, o.y) > 55 ? 360 : 280)
+export { costs }
+export type Recipe = {
+  name: string
+  cost: number[]
+  desc: string
+  disabled: boolean
+  buy: () => boolean
+}
+
+export function createGame(rollLoot: () => number = Math.random) {
+  const ecs = registry()
+  const { world, nodes, cover, mobs } = ecs
+  let { builds, helpers } = ecs
+  const nav = navigation(ecs)
+  const { spawnPoint, move } = nav
+  const workshop = { type: '工坊', ...workshopSite, hp: 1, size: 1 } as const
+  const looted = new Set<string>()
+  let spells: ReturnType<typeof abilities>
+  let runUnits: ReturnType<typeof unitSystems>
+  let input: Controls = { keys: {}, held: false, aim: pos(0, 0) }
+  const respawns: number[] = []
+  const drops: Drop[] = []
+  let rand = randomStream(57)
+  let p: Player, base: Entity & Health, bag: number[], tank: Tank | null, pet: Helper | null
+  let driver: Player | null,
+    egg: boolean,
+    won: boolean,
+    time: number,
+    round: number,
+    nextRaid: number,
+    fx: Effect[],
+    fallen: Fallen[],
+    notice = '',
+    noticeEn = '',
+    ttl: number,
+    over: boolean,
+    placing: Structure | null,
+    kills: number
+  function countdown(deadline: number) {
+    const left = Math.max(0, Math.ceil(deadline - time))
+    return Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0')
+  }
+  const day = () => Math.min(30, 1 + Math.floor(time / DAY_SECONDS))
+  function say(s: string, translation = english(s)) {
+    noticeEn = translation
+    notice = s
+    ttl = 3.5
+  }
+  function enemy(x: number, y: number, type: MobType = '兽', raid = false) {
+    const spawn = spawnPoint(x, y, 16)
+    x = spawn.x
+    y = spawn.y
+    const bonus = raid ? round * 9 : 0
+    const hp = isSpecialist(type)
+      ? book[type].hp + bonus
+      : type === '王'
+        ? 960
+        : type === '鹿'
+          ? 36
+          : raid
+            ? 42 + round * 9
+            : 52
+    const m: Mob = {
+      flash: 0,
+      x,
+      y,
+      type,
+      raid,
+      hp,
+      max: hp,
+      cd: 0,
+      home: pos(x, y),
+      side: nearestBridge(y),
+    }
+    world.add(m)
+    return m
+  }
+  function spawnDen(id: number) {
+    const den = dens[id]
+    respawns[id] = 0
+    den.pack.forEach((type, i) => {
+      const [dx, dy] = offsets[i]
+      const m = enemy(den.x + dx, den.y + dy, type)
+      m.den = id
+      m.leader = i === 0
+      if (m.leader) m.max = m.hp = Math.round(m.hp * ranks[den.tier].hp)
+    })
+  }
+  const party: Player[] = []
+  const guests = new Map<number, ReturnType<typeof guestSeat>>()
+  function makePlayer(hero: Hero, seat: number) {
+    const p: Player = {
+      seat,
+      relics: [],
+      type: '游侠',
+      hero: 'ranger',
+      fields: [],
+      fireballs: [],
+      cooldowns: [0, 0, 0],
+      targeting: null,
+      bow: false,
+      swing: null,
+      clicked: false,
+      x: 85,
+      y: 55,
+      hp: 100,
+      max: 100,
+      lv: 1,
+      xp: 0,
+      gun: 1,
+      armor: 0,
+      cd: 0,
+      work: null,
+      chips: null,
+      face: 1,
+      angle: 1.02,
+      stride: 0,
+      walk: 0,
+      vx: 0,
+      vy: 0,
+      aim: 0,
+      combo: 1,
+      queue: 0,
+      bolts: [],
+      spines: [],
+    }
+    equipHero(p, hero)
+    return p
+  }
+  function guestSeat(id: number, hero: Hero) {
+    const actor = makePlayer(hero, id)
+    Object.assign(actor, spawnPoint([0, 0, -85, 80, -80][id], [0, 0, 55, -65, -65][id], 14))
+    const controls: Controls = { keys: {}, held: false, aim: pos(0, 0) }
+    return {
+      p: actor,
+      input: controls,
+      spells: abilities(actor, mobs, helpers, cover, hit, say, party),
+      placing: null as Structure | null,
+      notice: '',
+      noticeEn: '',
+      ttl: 0,
+    }
+  }
+  function join(id: number, hero: Hero) {
+    if (
+      over ||
+      !Object.hasOwn(heroes, hero) ||
+      !Number.isInteger(id) ||
+      id < 2 ||
+      id > 4 ||
+      guests.has(id)
+    )
+      return false
+    const seat = guestSeat(id, hero)
+    guests.set(id, seat)
+    party.push(seat.p)
+    world.add(seat.p)
+    say('P' + id + ' 加入了队伍', 'P' + id + ' joined')
+    return true
+  }
+  function leave(id: number) {
+    const seat = guests.get(id)
+    if (!seat) return
+    if (driver === seat.p) {
+      if (tank && water(tank.x, tank.y)) Object.assign(tank, spawnPoint(120, 20, 25))
+      driver = null
+    }
+    for (const unit of [...helpers, ...builds]) if (unit.owner === id) unit.owner = 1
+    world.remove(seat.p)
+    party.splice(party.indexOf(seat.p), 1)
+    guests.delete(id)
+    say('P' + id + ' 离开了队伍', 'P' + id + ' left')
+  }
+  // Only player-specific bindings change. The ECS, clock and camp inventory stay shared.
+  function asGuest(id: number, run: () => void) {
+    const seat = guests.get(id)
+    if (!seat) return
+    const host = { p, input, spells, placing, notice, noticeEn, ttl }
+    try {
+      ;({ p, input, spells, placing, notice, noticeEn, ttl } = seat)
+      run()
+    } finally {
+      Object.assign(seat, { placing, notice, noticeEn, ttl })
+      ;({ p, input, spells, placing, notice, noticeEn, ttl } = host)
+    }
+  }
+  function start(hero: Hero = 'ranger') {
+    world.clear()
+    input.keys = {}
+    input.held = false
+    input.aim = pos(0, 0)
+    input.stick = input.harvest = undefined
+    rand = randomStream(57)
+    party.length = 0
+    guests.clear()
+    builds = ecs.builds
+    helpers = ecs.helpers
+    p = makePlayer(hero, 1)
+    party.push(p)
+    spells = abilities(p, mobs, helpers, cover, hit, say, party)
+    base = { type: '营火', x: 0, y: 0, hp: 400, max: 400 }
+    bag = [12, 8, 12, 1, 0]
+    world.add(p)
+    world.add(base)
+    world.add(workshop)
+    runUnits = unitSystems(
+      ecs,
+      nav,
+      p,
+      base,
+      {
+        harvest,
+        hit: (m, n, source, owner) => {
+          if (owner && owner !== 1) asGuest(owner, () => hit(m, n, source))
+          else hit(m, n, source)
+        },
+        damage,
+        beam,
+        fireSpine,
+      },
+      party,
+    )
+    fx = []
+    fallen = []
+    tank = pet = placing = null
+    egg = won = over = false
+    driver = null
+    time = round = kills = 0
+    nextRaid = RAID_TIMES[0]
+    ttl = 0
+    looted.clear()
+    drops.length = respawns.length = 0
+    for (const s of sites)
+      world.add({ x: s.x, y: s.y, hp: 1, size: s.kind === 'camp' ? 1.42 : 1.75, type: '地标' })
+    for (const n of resources()) world.add(n)
+    for (let [x, y] of [
+      [320, -172],
+      [-208, 295],
+      [580, 240],
+      [-750, 300],
+      [200, -660],
+      [1060, 170],
+      [-2350, 220],
+      [-1720, -1100],
+      [-1100, 1600],
+      [281, -1470],
+      [1610, 507],
+      [1860, 1445],
+      [2230, -1080],
+      [-130, 1680],
+    ])
+      enemy(x, y, '鹿')
+    for (let [x, y] of [
+      [390, -470],
+      [800, 600],
+      [-950, 650],
+      [1210, -300],
+    ])
+      enemy(x, y, x === 800 ? '棘兽' : '兽')
+    for (const [x, y, kind] of [
+      [620, -428, '岩炉巨像'],
+      [118, 492, '潮钳蟹'],
+      [-565, 478, '潮钳蟹'],
+      [975, 40, '赤鬃犀'],
+      [-1035, 748, '霜网蛛'],
+      [1040, 95, '苔灯蛾'],
+      [-2310, 472, '兽'],
+      [-1380, 1310, '潮钳蟹'],
+      [-1030, -1370, '霜网蛛'],
+      [680, -1570, '棘兽'],
+      [980, -1350, '潮钳蟹'],
+      [1910, -1180, '兽'],
+      [1940, -468, '赤鬃犀'],
+      [2220, 1200, '潮钳蟹'],
+      [1290, 1455, '岩炉巨像'],
+      [1260, 1590, '苔灯蛾'],
+      [360, 1660, '兽'],
+    ] as const)
+      enemy(x, y, kind)
+    dens.forEach((_, id) => spawnDen(id))
+  }
+  function beam(a: Point, b: Point, color = '#ffdf83') {
+    fx.push({ ...pos(a.x, a.y), end: pos(b.x, b.y), color, life: 0.14, tower: 'building' in a })
+  }
+  // Coalesce simultaneous identical hits on the same actor, e.g. a volley of three drones.
+  const recent = new WeakMap<Point, DamageNotice>()
+  function showDamage(o: Entity, amount: number, source: DamageSource) {
+    const last = recent.get(o)
+    if (last && last.life > 0.56 && last.source === source && last.amount === amount) {
+      last.hits++
+      return
+    }
+    const note = { ...pos(o.x, o.y), subject: o.type, life: 0.68, amount, source, hits: 1 }
+    recent.set(o, note)
+    fx.push(note)
+  }
+  function grant(hero: Player, xp: number) {
+    hero.xp += xp
+    const level = hero.lv
+    while (hero.xp >= xpRequired(hero.lv)) {
+      hero.xp -= xpRequired(hero.lv)
+      hero.lv++
+      hero.max += growth.hp
+      hero.hp = hero.max
+    }
+    return level !== hero.lv
+  }
+  function hit(m: Mob, n: number, source: DamageSource = 'player') {
+    if (m.hp <= 0) return
+    const dealt = incomingDamage(m, n)
+    m.hp -= dealt
+    if (!m.raid && m.type !== '鹿' && (source === 'player' || source === 'drone'))
+      m.alertedUntil = time + 4
+    showDamage(m, dealt, source)
+    m.flash = 0.13
+    if (m.hp > 0) return
+    fallen.push({
+      mob: m,
+      age: 0,
+      duration: m.type === '王' ? 3.2 : m.type === '岩炉巨像' || m.type === '赤鬃犀' ? 2.2 : 1.8,
+    })
+    const den = m.den === undefined ? null : dens[m.den]
+    const reward = den
+      ? m.leader
+        ? ranks[den.tier]
+        : guardReward
+      : { gold: m.type === '王' ? 60 : 6, xp: 25 }
+    if (m.type === '鹿') {
+      bag[3] += 2
+      say('狩猎成功　鲜肉 +2')
+    } else {
+      bag[2] += reward.gold
+      kills++
+    }
+    const levelUp = grant(p, m.type === '鹿' ? 10 : reward.xp)
+    if (den && m.den !== undefined) {
+      for (const ally of party)
+        if (ally !== p && alive(ally) && dist(ally, m) <= 420) grant(ally, reward.xp)
+      const cleared = !mobs.some((other) => other.den === m.den && alive(other))
+      if (cleared) respawns[m.den] = time + ranks[den.tier].seconds
+      if (m.leader && den.tier !== 0) {
+        const at = spawnPoint(m.x, m.y, 12)
+        drops.push({ ...at, born: time, ...treasure(den.tier, rollLoot()) })
+      }
+      const lv = levelUp ? ' · Lv.' + p.lv : ''
+      say(
+        den.name +
+          (cleared ? ' 清剿完成' : '') +
+          ' · 金币 +' +
+          reward.gold +
+          ' · 经验 +' +
+          reward.xp +
+          lv,
+        english(den.name) +
+          (cleared ? ' clear!' : '') +
+          ' · +' +
+          reward.gold +
+          ' gold · +' +
+          reward.xp +
+          ' XP' +
+          lv,
+      )
+      return
+    }
+    if (levelUp) {
+      say(
+        `${heroes[p.hero].name} Lv.${p.lv} · ${swordName(p.hero)} ${power(p, 'sword')} · ${heroes[p.hero].weapon} ${power(p, 'bow')} · 生命 ${p.max}`,
+        `${english(heroes[p.hero].name)} Lv. ${p.lv} · ${english(swordName(p.hero))} ${power(p, 'sword')} · ${english(heroes[p.hero].weapon)} ${power(p, 'bow')} · Life ${p.max}`,
+      )
+    }
+    const crystals = m.type === '岩炉巨像' ? 2 : m.type === '赤鬃犀' ? 1 : 0
+    if (crystals) {
+      bag[crystalSlot] += crystals
+      say(
+        m.type + ' · 星晶 +' + crystals + '　金币 +6' + (levelUp ? '　Lv.' + p.lv : ''),
+        english(m.type) +
+          ' · +' +
+          crystals +
+          (crystals === 1 ? ' gem' : ' gems') +
+          ' · +6 gold' +
+          (levelUp ? ' · Lv. ' + p.lv : ''),
+      )
+    }
+    if (m.type === '王') {
+      egg = won = true
+      say('首领已倒下！按 B 孵化神秘蛋')
+    }
+  }
+  function harvest(o: Resource, a: Entity) {
+    if (a !== p) a.action = { x: o.x, y: o.y, at: time, wood: o.type === '木' }
+    if (--o.hp === 0) {
+      bag[o.type === '木' ? 0 : 1] += 4
+      o.regrow = o.crystal ? 3 * DAY_SECONDS : 65
+      if (o.crystal) {
+        bag[crystalSlot]++
+        say('星晶 +1　矿石 +4')
+      } else if (a === p)
+        say((o.type === '木' ? '木材' : '矿石') + ' +4', o.type === '木' ? '+4 wood' : '+4 ore')
+    }
+  }
+  // Align the tool head with the near face of the resource before the first swing.
+  function gather(dt: number, moving: number) {
+    const { keys, held } = input
+    if (p.chips && (p.chips.age += dt) > 0.32) p.chips = null
+    if (
+      (!keys.e && !input.harvest) ||
+      moving ||
+      driver === p ||
+      placing ||
+      p.swing ||
+      keys[' '] ||
+      held ||
+      p.queue > 0
+    ) {
+      input.harvest = undefined
+      p.work = null
+      return
+    }
+    if (!p.work) {
+      const target = input.harvest ?? nearest(p, nodes.filter(alive), 116)
+      if (!target) return
+      p.work = { target, phase: 0, hit: false, ready: false }
+    }
+    const job = p.work,
+      o = job.target
+    if (Math.abs(height(p.x, p.y) - height(o.x, o.y)) > 32) {
+      input.harvest = undefined
+      p.work = null
+      say('换个方向靠近资源')
+      return
+    }
+    if (!alive(o) && !job.hit) {
+      input.harvest = undefined
+      p.work = null
+      return
+    }
+    const angle = Math.atan2(o.y - p.y, o.x - p.x)
+    turn(angle)
+    p.vx = p.vy = 0
+    const gap = o.type === '木' ? 68 : 77
+    if (!job.ready) {
+      const offset = dist(p, o) - gap
+      if (Math.abs(offset) > 1) {
+        const prev = pos(p.x, p.y)
+        move(p, pos(o.x - gap * Math.cos(angle), o.y - gap * Math.sin(angle)), dt * 160, false, 14)
+        if (dist(prev, p) < 0.01) {
+          p.work = null
+          input.harvest = undefined
+          say('换个方向靠近资源')
+        }
+        return
+      }
+      job.ready = true
+    }
+    job.phase += dt / (o.type === '木' ? 0.64 : 0.72)
+    if (job.phase >= 0.62 && !job.hit) {
+      job.hit = true
+      p.chips = {
+        x: p.x + 60 * Math.cos(angle),
+        y: p.y + 60 * Math.sin(angle),
+        wood: o.type === '木',
+        age: 0,
+        angle,
+      }
+      harvest(o, p)
+    }
+    if (job.phase >= 1) {
+      if (alive(o)) {
+        job.phase -= 1
+        job.hit = false
+      } else {
+        p.work = null
+        input.harvest = undefined
+      }
+    }
+  }
+  function raid() {
+    round++
+    let boss = round === 4
+    nextRaid = RAID_TIMES[round] ?? Infinity
+    if (boss) enemy(-910, 0, '王', true)
+    const wave = waves[round - 1]
+    for (let i = 0; i < wave.length; i++)
+      enemy(i % 3 === 2 ? 900 : -780 - i * 48, i % 3 === 1 ? 590 : i * 15, wave[i], true)
+    if (boss) say('裂角兽王从西岸来袭！')
+    else say('第 ' + round + ' 关　兽群正在逼近营火', `Wave ${round} · Protect the fire!`)
+  }
+  function turn(angle: number) {
+    p.angle = angle
+    if (Math.abs(Math.cos(angle)) > 0.1) p.face = Math.sign(Math.cos(angle))
+  }
+  function sparks(o: Point) {
+    fx.push({ ...pos(o.x, o.y), spark: true, life: 0.18 })
+  }
+  function fight(dt: number) {
+    const { keys, held } = input
+    p.aim -= dt
+    p.queue -= dt
+    if (p.queue <= 0) p.clicked = false
+    for (let bolt of p.bolts) {
+      let m = bolt.target
+      if (!alive(m)) continue
+      const from = pos(bolt.x, bolt.y)
+      move(bolt, m, dt * 780, true)
+      const block = obstruction(from, bolt, cover)
+      bolt.z += (height(m.x, m.y) + 24 - bolt.z) * Math.min(1, (780 * dt) / Math.max(1, dist(from, m)))
+      if (bolt.z <= height(bolt.x, bolt.y)) {
+        sparks(bolt)
+        bolt.done = true
+        continue
+      }
+      if (block !== Infinity) {
+        sparks(along(from, bolt, block))
+        bolt.done = true
+        continue
+      }
+      if (dist(bolt, m) < 8) {
+        hit(m, bolt.damage)
+        sparks(m)
+        bolt.done = true
+      }
+    }
+    p.bolts = p.bolts.filter((b) => !b.done && alive(b.target))
+    if (driver === p) {
+      p.swing = null
+      return
+    }
+    const hero = heroes[p.hero]
+    const reach = p.hero === 'guard' ? 111 : 92
+    const speed = p.fields.some((f) => f.kind === 'haste') ? 0.7 : 1
+    let sw = p.swing
+    if (sw) {
+      sw.t += dt
+      if (sw.t >= 0.155 && !sw.hit) {
+        sw.hit = true
+        for (let m of mobs) {
+          let d = dist(p, m)
+          if (
+            !alive(m) ||
+            d > reach ||
+            ((m.x - p.x) * Math.cos(sw.angle) + (m.y - p.y) * Math.sin(sw.angle) < d * 0.22 && d > 20)
+          )
+            continue
+          if (
+            Math.abs(height(p.x, p.y) - height(m.x, m.y)) > 25 ||
+            obstruction(p, m, cover) !== Infinity
+          )
+            continue
+          hit(m, sw.damage)
+          sparks(m)
+          if (alive(m) && m.type !== '王' && m.type !== '岩炉巨像' && !m.cast)
+            move(m, pos(2 * m.x - p.x, 2 * m.y - p.y), 16)
+        }
+      }
+      if (sw.t >= 0.39) p.swing = null
+    }
+    if (p.swing || p.cd > 0 || !(keys[' '] || held || p.queue > 0)) return
+    p.queue = 0
+    let list = mobs.filter((m) => alive(m) && dist(m, p) < (p.bow ? hero.reach : reach + 1))
+    let cursor = held || p.clicked ? input.aim : null
+    p.clicked = false
+    let target = cursor
+      ? nearest(cursor, list, 84)
+      : nearest(
+          p,
+          list.filter((m) => m.type !== '鹿'),
+        ) || nearest(p, list)
+    let aim = target || cursor
+    if (aim) turn(Math.atan2(aim.y - p.y, aim.x - p.x))
+    if (p.bow) {
+      if (!target) return
+      p.aim = 0.26
+      p.cd = hero.delay * speed
+      p.bolts.push({
+        ...pos(p.x, p.y),
+        z: height(p.x, p.y) + 24,
+        target,
+        damage: power(p, 'bow'),
+      })
+    } else {
+      p.combo *= -1
+      p.swing = { angle: p.angle, t: 0, sign: p.combo, damage: power(p, 'sword') }
+      p.cd = hero.melee * speed
+    }
+  }
+  function damage(t: Entity & Health, n: number) {
+    if (t === driver && tank) {
+      const dealt = Math.ceil(n * 0.65)
+      tank.hp -= dealt
+      showDamage(tank, dealt, 'enemy')
+      if (tank.hp <= 0) {
+        driver = null
+        world.remove(tank)
+        tank = null
+        say('载具损毁，已弹出')
+        if (water(t.x, t.y)) Object.assign(t, spawnPoint(t.x, t.y, 14))
+      }
+    } else {
+      const victim = party.find((o) => o === t)
+      const dealt = victim
+        ? Math.max(
+            1,
+            Math.ceil(
+              Math.max(2, n - victim.armor - heroes[victim.hero].armor - armorBonus(victim)) *
+                (victim.fields.some((f) => f.kind === 'ward') ? 0.35 : 1),
+            ),
+          )
+        : n
+      t.hp = Math.max(0, t.hp - dealt)
+      if (t.companion && !t.hp) {
+        t.reviveAt = time + 12
+        t.action = undefined
+        if (t.scout) t.scout.target = undefined
+      }
+      showDamage(t, dealt, 'enemy')
+    }
+  }
+  function fireSpine(m: Mob, target: Player) {
+    const angle = Math.atan2(target.y - m.y, target.x - m.x)
+    const z = height(m.x, m.y) + 24
+    p.spines.push({
+      ...pos(m.x, m.y),
+      angle,
+      life: 1.45,
+      z,
+      slope: (height(target.x, target.y) + 24 - z) / Math.max(1, dist(m, target)),
+    })
+    m.cd = attacks.棘兽.volley
+  }
+  function advanceSpines(dt: number) {
+    p.spines = p.spines.filter((s) => {
+      const end = pos(s.x + dt * 290 * Math.cos(s.angle), s.y + dt * 290 * Math.sin(s.angle))
+      s.z += dt * 290 * s.slope
+      if (s.z <= height(end.x, end.y)) {
+        sparks(end)
+        return false
+      }
+      let t = obstruction(s, end, cover, 4),
+        victim = null
+      for (const obj of [...party, base, ...builds, ...helpers]) {
+        if (!alive(obj)) continue
+        if (Math.abs(s.z - height(obj.x, obj.y) - 24) > 26) continue
+        const touch = contact(
+          s,
+          end,
+          obj,
+          obj.type === '游侠' ? (driver === obj ? 27 : 16) : obj === base ? 28 : 24,
+        )
+        if (touch < t) {
+          t = touch
+          victim = obj
+        }
+      }
+      if (t !== Infinity) {
+        sparks(along(s, end, t))
+        if (victim) damage(victim, attacks.棘兽.spine)
+        return false
+      }
+      Object.assign(s, end)
+      return (s.life -= dt) > 0
+    })
+  }
+  function environmentSystem(dt: number) {
+    time += dt
+    ttl -= dt
+    if (time >= nextRaid) raid()
+    for (let id = 0; id < respawns.length; id++) {
+      if (respawns[id] && time >= respawns[id] && !party.some((o) => dist(o, dens[id]) < 150))
+        spawnDen(id)
+    }
+    for (let i = drops.length - 1; i >= 0; i--) if (time - drops[i].born >= dropLife) drops.splice(i, 1)
+    if (fallen.length) fallen = fallen.filter((f) => (f.age += dt) < f.duration)
+    fx = fx.filter((f) => (f.life -= dt) > 0)
+    for (let o of nodes)
+      if (!o.hp && (o.regrow -= dt) <= 0) {
+        if (
+          party.some((player) => overlaps(player, o, 25)) ||
+          mobs.some((m) => overlaps(m, o, 16)) ||
+          builds.some((b) => overlaps(b, o, 26)) ||
+          (tank && overlaps(tank, o, 26))
+        )
+          o.regrow = 2
+        else o.hp = 3
+      }
+  }
+  function collectDrops() {
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const drop = drops[i]
+      if (
+        time - drop.born < 0.85 ||
+        dist(drop, p) > 72 ||
+        Math.abs(height(drop.x, drop.y) - height(p.x, p.y)) > 30
+      )
+        continue
+      drops.splice(i, 1)
+      const { item, amount } = drop
+      if (item === 'gem' || item === 'ore') {
+        bag[item === 'gem' ? crystalSlot : 1] += amount
+        say(
+          (item === 'gem' ? '星晶' : '矿石') + ' +' + amount,
+          '+' + amount + (item === 'ore' ? ' ore' : amount === 1 ? ' gem' : ' gems'),
+        )
+      } else {
+        const { name, buff } = relics[item]
+        if (p.relics.includes(item)) {
+          bag[crystalSlot]++
+          say(name + ' 重复 · 星晶 +1', english(name) + ' · Extra item → +1 gem')
+        } else {
+          p.relics.push(item)
+          say('已装备 ' + name + ' · ' + buff, english(name) + ' on · ' + english(buff))
+        }
+      }
+    }
+  }
+  function playerSystem(dt: number) {
+    const { keys, held } = input
+    const dx = input.stick?.x ?? Number(!!keys.d) - Number(!!keys.a),
+      dy = input.stick?.y ?? Number(!!keys.s) - Number(!!keys.w)
+    let mode = driver === p && tank ? tank.mode : -1
+    let old = pos(p.x, p.y),
+      length = Math.max(1, Math.hypot(dx, dy))
+    let ease = 1 - Math.exp(-dt * (dx || dy ? 17 : 26))
+    p.vx += (dx / length - p.vx) * ease
+    p.vy += (dy / length - p.vy) * ease
+    let speedNow = ([155, 138, 290, 190][mode] || heroes[p.hero].speed) * Math.hypot(p.vx, p.vy)
+    if (driver !== p && p.relics.includes('boots')) speedNow *= 1.18
+    if (driver !== p && p.fields.some((f) => f.kind === 'haste')) speedNow *= 1.45
+    if ((p.slowedUntil ?? 0) > time) speedNow *= 0.58
+    if (speedNow > 2)
+      move(p, pos(p.x + p.vx * 100, p.y + p.vy * 100), dt * speedNow, mode === 3, driver === p ? 23 : 14)
+    for (const site of sites) {
+      if (looted.has(site.name) || Math.abs(p.x - site.x) > 110 || dist(p, chest(site)) > 56) continue
+      const reward = supplies[site.kind]
+      bag[reward.item] += reward.amount
+      looted.add(site.name)
+      say(
+        site.name + ' · ' + reward.label + ' +' + reward.amount,
+        english(site.name) + ' · +' + reward.amount + ' ' + english(reward.label).toLowerCase(),
+      )
+    }
+    collectDrops()
+    gather(dt, dx || dy)
+    let step = dist(old, p)
+    p.walk += (Math.min(1, step / (180 * dt || 1)) - p.walk) * (1 - Math.exp(-dt * 24))
+    // One gait cycle covers two 28-unit steps.
+    p.stride += (step * tau) / 56
+    if (step > 0.1 && !p.work && !p.swing && p.aim <= 0) turn(Math.atan2(p.y - old.y, p.x - old.x))
+    fight(dt)
+    if (driver === p && tank) Object.assign(tank, pos(p.x, p.y))
+
+    if (driver === p && tank && (keys[' '] || held || p.queue > 0) && p.cd <= 0) {
+      let range = [390, 480, 138, 385][mode] || 295
+      let targets = mobs.filter(
+        (m) => alive(m) && dist(p, m) < range && obstruction(p, m, cover) === Infinity,
+      )
+      let a = held || p.clicked ? nearest(input.aim, targets, 98) : null
+      a =
+        a ||
+        nearest(
+          p,
+          targets.filter((m) => m.type !== '鹿'),
+        ) ||
+        nearest(p, targets)
+      if (a) {
+        p.face = Math.sign(a.x - p.x) || 1
+        p.clicked = false
+        p.queue = 0
+        tank.action = { x: a.x, y: a.y, at: time }
+        const dmg = vehiclePower(p.lv, mode)
+        hit(a, dmg)
+        p.cd = weaponDelay[mode]
+        if (mode === 1 || mode === 2)
+          for (let m of mobs)
+            if (m.type !== '鹿' && alive(m) && m !== a && dist(mode === 2 ? p : a, m) < 148) hit(m, dmg)
+      }
+    }
+  }
+  function cleanupSystem() {
+    if (guests.size && alive(base))
+      for (const actor of party) {
+        if (alive(actor)) continue
+        Object.assign(actor, spawnPoint(actor.seat % 2 ? 85 : -85, 55, 14))
+        actor.hp = actor.max
+        actor.vx = actor.vy = actor.queue = 0
+        actor.swing = actor.work = actor.targeting = null
+        actor.fields = []
+        const keys = guests.get(actor.seat)?.input ?? input
+        keys.harvest = undefined
+        say('P' + actor.seat + ' 在营地复活', 'P' + actor.seat + ' is back at camp')
+      }
+    for (const o of ecs.mortal)
+      if (!alive(o) && !o.companion && o !== base && o.type !== '游侠') world.remove(o)
+    over = !alive(p) || !alive(base)
+  }
+  // A simulation step consumes seconds, including the speed multiplier applied by the host.
+  function update(dt: number) {
+    if (over) return
+    environmentSystem(dt)
+    spells.update(dt, time)
+    playerSystem(dt)
+    for (const id of guests.keys())
+      asGuest(id, () => {
+        ttl -= dt
+        spells.update(dt, time)
+        playerSystem(dt)
+      })
+    runUnits(dt, time)
+    advanceSpines(dt)
+    cleanupSystem()
+  }
+  const affordable = (cost: number[]) => cost.every((v, i) => bag[i] >= v)
+  function pay(cost: number[]) {
+    if (!affordable(cost)) {
+      say('还缺 ' + shortfall(cost, bag), 'Need ' + shortfall(cost, bag, true))
+      return false
+    }
+    cost.forEach((v, i) => (bag[i] -= v))
+    return true
+  }
+  function plan(type: Structure) {
+    p.targeting = null
+    placing = placing === type ? null : type
+    say(placing ? '点击附近空地建造 · 右键取消' : '取消建造')
+  }
+  function valid(o: Point) {
+    return (
+      dist(o, p) < 285 &&
+      dist(o, base) > 62 &&
+      flat(o.x, o.y) &&
+      !dens.some((d) => dist(o, d) < 110) &&
+      !sites.some((s) => !looted.has(s.name) && dist(chest(s), o) < 45) &&
+      !nearest(o, builds, 54) &&
+      clear(o, cover, 24) &&
+      inBounds(o.x, o.y)
+    )
+  }
+  function preview(at: Point): Preview | null {
+    if (!placing) return null
+    let o = at
+    if (placing === '墙') {
+      const anchor = nearest(
+        at,
+        builds.filter((b) => b.type === '墙'),
+        68,
+      )
+      if (anchor && dist(anchor, at) >= 38) {
+        const angle = Math.atan2(at.y - anchor.y, at.x - anchor.x)
+        const aligned = Math.round(angle / (tau / 8)) * (tau / 8)
+        const a = Math.abs(aligned - angle) < 0.16 ? aligned : angle
+        const snapped = pos(anchor.x + 56 * Math.cos(a), anchor.y + 56 * Math.sin(a))
+        if (valid(snapped) && Math.abs(height(snapped.x, snapped.y) - height(anchor.x, anchor.y)) <= 6)
+          o = snapped
+      }
+    }
+    const enough = affordable(costs[placing])
+    return { ...o, type: placing, valid: enough && valid(o), affordable: enough }
+  }
+  function place(at: Point) {
+    const o = preview(at)
+    if (!placing || !o) return
+    if (!valid(o)) return say('请选择附近空地')
+    if (pay(costs[placing])) {
+      let hp = placing === '塔' ? 96 : 180
+      world.add({
+        x: o.x,
+        y: o.y,
+        type: placing,
+        building: true,
+        owner: p.seat,
+        cd: 0,
+        hp,
+        max: hp,
+        ...(placing === '塔' ? { defense: { damage: 13, interval: 0.74, range: towerRange(o) } } : {}),
+      })
+      placing = null
+      say('建造完成')
+    }
+  }
+  function ride() {
+    if (driver && driver !== p) return say('队友正在驾驶', 'A friend is driving')
+    if (!tank) return say('按 B 制造坦克')
+    if (driver === p && water(p.x, p.y)) return say('请靠岸后下车')
+    if (dist(tank, p) > 95) return say('走近战车后按 F')
+    if (driver !== p) {
+      if (
+        obstruction(p, tank, cover, 14) !== Infinity ||
+        Math.abs(height(tank.x, tank.y) - height(p.x, p.y)) > 25
+      )
+        return say('请从无遮挡的一侧上车')
+      Object.assign(p, pos(tank.x, tank.y))
+      p.work = null
+      p.swing = null
+    } else {
+      // Keep the pilot visible alongside the parked vehicle, without crossing cover or water.
+      for (let i = 0; i < 12; i++) {
+        const a = Math.PI * 0.86 + (i * tau) / 12
+        const exit = pos(tank.x + 67 * Math.cos(a), tank.y + 67 * Math.sin(a))
+        if (!inBounds(exit.x, exit.y) || obstruction(tank, exit, cover, 14) !== Infinity) continue
+        if (
+          [0.25, 0.5, 0.75, 1].some((f) => {
+            const q = along(p, exit, f)
+            return blocked(q.x, q.y)
+          })
+        )
+          continue
+        Object.assign(p, exit)
+        break
+      }
+    }
+    p.vx = p.vy = p.queue = 0
+    p.clicked = false
+    p.targeting = null
+    driver = driver ? null : p
+    if (driver === p) say('正在驾驶 ' + forms[tank.mode], 'Driving · ' + english(forms[tank.mode]))
+    else say('已下车')
+  }
+  function eat() {
+    if (p.hp >= p.max) return say('生命已满')
+    if (!bag[3]) return say('狩猎鹿可获得肉')
+    bag[3]--
+    p.hp = Math.min(p.hp + 45, p.max)
+    say('恢复生命')
+  }
+
+  function companion(type: Ally) {
+    const unit: Helper = {
+      ...pos(p.x + rand() * 80 - 40, p.y + 50),
+      companion: true,
+      owner: p.seat,
+      type,
+      cd: 0,
+      hp: 80,
+      max: 80,
+    }
+    if (type === '采') unit.harvester = { interval: 1.8 }
+    else if (type === '战') unit.scout = { slot: ecs.scouts.entities.length, scanAt: 0 }
+    else
+      unit.defense = {
+        range: 340,
+        damage: type === '紫角兽' ? 42 : 24,
+        interval: 0.74,
+        splash: type === '焰尾狐' ? 12 : 0,
+      }
+    if (type === '青羽灵') unit.healing = 0
+    if (type !== '采' && type !== '战') unit.follow = true
+    world.add(unit)
+    return unit
+  }
+  function hatch() {
+    if (!egg) return
+    const species: Species[] = ['焰尾狐', '青羽灵', '紫角兽']
+    pet = companion(species[Math.floor(Math.random() * 3)])
+    egg = false
+    say(pet.type + ' 已加入队伍！', english(pet.type) + ' joined your team!')
+  }
+  function offers() {
+    const list: (Omit<Recipe, 'buy'> & { apply: () => void })[] = []
+    function recipe(name: string, cost: number[], desc: string, apply: () => void, lock = false) {
+      list.push({ name, cost, desc: tr(desc), apply, disabled: lock || !affordable(cost) })
+    }
+    const weapon = weaponCosts(p.gun)
+    const maxed = p.gun >= maxWeaponLevel
+    const upgrade = maxed
+      ? '武器已满级'
+      : en
+        ? `Level ${p.gun + 1} · +${growth.weapon} damage`
+        : '升至 Lv.' + (p.gun + 1) + ' · 武器伤害 +' + growth.weapon
+    for (const [name, cost] of [
+      ['强化剑与弩', weapon.forge],
+      ['购买武器', weapon.shop],
+    ] as const)
+      recipe(
+        name === '强化剑与弩' && p.hero === 'mage' ? '强化剑与杖' : name,
+        cost,
+        upgrade,
+        () => p.gun++,
+        maxed,
+      )
+    recipe(
+      '购买护甲',
+      p.armor ? price(0, 20, 30, 1) : price(0, 8, 18),
+      p.armor >= 4 ? '护甲已满级' : '受到伤害 −2，最高减伤 4',
+      () => (p.armor += 2),
+      p.armor >= 4,
+    )
+    recipe(
+      '修复营火',
+      [4],
+      '恢复 120 点',
+      () => (base.hp = Math.min(base.max, base.hp + 120)),
+      base.hp >= base.max,
+    )
+    for (const type of ['采', '战'] as const) {
+      const count = helpers.filter((o) => o.type === type).length
+      recipe(
+        type === '采' ? '采集机器人' : '战斗机器人',
+        robotCost(type, count),
+        (type === '采'
+          ? tr('自动采集木材和普通矿石')
+          : en
+            ? `Guards ${drone.radius / 10} m · Hits for ${drone.damage} every ${drone.interval}s`
+            : drone.radius / 10 + ' 米内巡逻 · ' + drone.damage + ' 伤害 / ' + drone.interval + ' 秒') +
+          ' · ' +
+          count +
+          '/3',
+        () => companion(type),
+        count >= 3,
+      )
+    }
+    if (!tank)
+      recipe('制造坦克', vehicleCosts[0], '出现在身边，F 驾驶', () => {
+        tank = { type: '战车', ...spawnPoint(p.x + 52, p.y, 25), hp: 240, max: 240, mode: 0 }
+        world.add(tank)
+      })
+    else {
+      recipe(
+        '维修' + forms[tank.mode],
+        price(0, 8),
+        tank.hp + (en ? '/240 · Add 100 life' : '/240　恢复 100'),
+        () => {
+          if (tank) tank.hp = Math.min(240, tank.hp + 100)
+        },
+        tank.hp >= 240,
+      )
+      if (!tank.mode)
+        for (let i = 1; i <= 3; i++)
+          recipe(
+            forms[i],
+            vehicleCosts[i],
+            tr(['', '远程范围炮击', '高速近身横扫', '水上行走'][i]) + (en ? ' · Pick one' : ' · 三选一'),
+            () => {
+              if (tank) {
+                tank.mode = i
+                tank.action = undefined
+              }
+            },
+          )
+    }
+
+    recipe('出售物资', price(16, 12), '换取 6 金币', () => {
+      bag[2] += 6
+    })
+    return list
+  }
+  function recipes(): Recipe[] {
+    const owner = p
+    return offers().map(({ name, cost, desc, disabled }) => ({
+      name,
+      cost,
+      desc,
+      disabled,
+      buy() {
+        // An upgrade bought via one path also changes the price on the other path.
+        if (p !== owner) return false
+        const current = offers().find((r) => r.name === name)
+        if (!current || current.disabled || current.cost.some((v, i) => v !== cost[i])) return false
+        if (!pay(current.cost)) return false
+        current.apply()
+        return true
+      },
+    }))
+  }
+  function chooseHero(id: Hero) {
+    if (!canChooseHero()) return false
+    equipHero(p, id)
+    say(
+      heroes[id].name + ' · ' + heroes[id].role,
+      english(heroes[id].name) + ' · ' + english(heroes[id].role),
+    )
+    return true
+  }
+  function canChooseHero() {
+    return !(
+      over ||
+      driver === p ||
+      dist(p, base) > 165 ||
+      p.fields.length ||
+      p.fireballs.length ||
+      p.bolts.length ||
+      p.cooldowns.some((c) => c > 0)
+    )
+  }
+  function cast(slot: number, at?: Point) {
+    if (
+      over ||
+      driver === p ||
+      !Number.isInteger(slot) ||
+      slot < 0 ||
+      slot >= 3 ||
+      p.cooldowns[slot] > 0
+    )
+      return false
+    if (!at) ttl = 0
+    placing = null
+    input.held = false
+    input.harvest = undefined
+    p.queue = 0
+    p.work = null
+    return spells.cast(slot, time, at)
+  }
+  function press(k: string) {
+    const slot = skillKeys.indexOf(k)
+    if (slot >= 0) {
+      cast(slot)
+      return
+    }
+    if (k === ' ' || k === 'e' || k === 'r') p.targeting = null
+    if (k === ' ') p.queue = 0.18
+    if (k === 'r' && driver !== p && !p.swing) {
+      p.bow = !p.bow
+      p.aim = 0
+      say(
+        p.bow ? heroes[p.hero].weapon + ' · 远程攻击' : swordName(p.hero) + ' · 近身横扫',
+        p.bow
+          ? english(heroes[p.hero].weapon) + ' · Shoot from far away'
+          : english(swordName(p.hero)) + ' · Hit up close',
+      )
+    }
+    if (k === '1' || k === '2') plan(k === '1' ? '塔' : '墙')
+    if (k === 'f') ride()
+    if (k === 'q') eat()
+  }
+  // Touch jobs stop after one resource, even if another tree is within reach.
+  function collect(target?: Resource) {
+    if (driver === p || placing) return
+    p.targeting = null
+    if (input.harvest && (!target || target === input.harvest)) {
+      input.harvest = undefined
+      p.work = null
+      return
+    }
+    const node = target ?? nearest(p, nodes.filter(alive), 245)
+    if (!node || !alive(node) || dist(p, node) > 245) return say('请靠近树木或矿石')
+    if (
+      obstruction(
+        p,
+        node,
+        cover.filter((o) => o !== node),
+      ) !== Infinity
+    )
+      return say('换个方向靠近资源')
+    p.work = null
+    input.harvest = node
+  }
+  function click(at: Point) {
+    if (p.targeting !== null) {
+      cast(p.targeting, at)
+      return
+    }
+    input.aim = at
+    if (placing) place(at)
+    else {
+      input.held = true
+      p.queue = 0.16
+      p.clicked = true
+    }
+  }
+  function read() {
+    return {
+      p,
+      base,
+      workshop,
+      bag,
+      nodes,
+      respawns,
+      drops,
+      looted,
+      mobs,
+      builds,
+      helpers,
+      tank,
+      riding: driver === p,
+      party,
+      driver,
+      pet,
+      egg,
+      won,
+      time,
+      round,
+      nextRaid,
+      fx,
+      fallen,
+      notice,
+      noticeEn,
+      ttl,
+      over,
+      placing,
+      kills,
+      entities: world.entities.length,
+      day: day(),
+      bossTimer: countdown(BOSS_TIME),
+      raidTimer: round < 4 ? countdown(nextRaid) : '',
+      keys: input.keys,
+    }
+  }
+  start()
+  return {
+    read,
+    join,
+    leave,
+    asGuest,
+    report: say,
+    controls: (id: number) => guests.get(id)?.input,
+    // Guest-side shop prices and building previews use the last confirmed world.
+    mirror(state: {
+      p: Player
+      base: Entity & Health
+      bag: number[]
+      builds: typeof builds
+      helpers: typeof helpers
+      tank: Tank | null
+      looted: Set<string>
+      driver: Player | null
+      time: number
+    }) {
+      ;({ p, base, bag, builds, helpers, tank, driver, time } = state)
+      looted.clear()
+      for (const name of state.looted) looted.add(name)
+    },
+    ecs,
+    input,
+    start,
+    enemy,
+    update,
+    plan,
+    place,
+    valid,
+    preview,
+    affordable,
+    day,
+    countdown,
+    press,
+    chooseHero,
+    canChooseHero,
+    cast,
+    click,
+    collect,
+    hatch,
+    recipes,
+    cancel: () => {
+      p.targeting = null
+      placing = null
+    },
+    togglePet: () => {
+      if (pet) {
+        pet.follow = !pet.follow
+        if (pet.follow) pet.owner = p.seat
+      }
+    },
+    challenge: () => {
+      if (round < 4) {
+        time = BOSS_TIME
+        round = 3
+        raid()
+      }
+    },
+  }
+}
+export type Game = ReturnType<typeof createGame>
+export type Snapshot = ReturnType<Game['read']>

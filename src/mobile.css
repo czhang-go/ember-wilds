@@ -1,0 +1,400 @@
+.mobile {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.mobile canvas:not(#atlas) {
+  touch-action: none;
+  width: 100%;
+  height: 100%;
+  cursor: default;
+}
+.mobile body {
+  position: fixed;
+  inset: 0;
+}
+.mobile #controls {
+  position: absolute;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  pointer-events: none;
+  --lift: 0px;
+  --ink: #10292ceb;
+  --gilt: #fdd582;
+  --unit: 50px;
+}
+#controls button,
+#stick {
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  color: #fff4d3;
+  background: linear-gradient(#2e4c49ed, #10292cf2);
+  border: 1px solid #c3bb8aaf;
+  box-shadow:
+    inset 0 1px #fff2,
+    0 3px 5px #05131460;
+  font-weight: 650;
+  font-size: 12px;
+  padding: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  gap: 1px;
+  width: var(--unit);
+  height: var(--unit);
+  border-radius: 13px;
+  line-height: 1.2;
+  position: relative;
+}
+#controls [hidden] {
+  display: none !important;
+}
+#controls svg {
+  height: 23px;
+  width: 25px;
+  fill: none;
+  stroke: var(--gilt);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+#controls button:active,
+#controls .pressed {
+  background: #62633b;
+  border-color: #ffdd7f;
+  transform: scale(0.96);
+}
+#controls button:disabled {
+  opacity: 0.68;
+}
+#controls .head,
+#controls .belt {
+  position: absolute;
+  display: flex;
+  gap: 6px;
+}
+#controls .head {
+  top: 7px;
+  right: 8px;
+}
+#controls .head button {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+#controls .head svg {
+  height: 21px;
+}
+#controls .belt {
+  bottom: 10px;
+  left: 48%;
+  transform: translateX(-50%);
+}
+#controls #stick {
+  position: absolute;
+  left: 18px;
+  bottom: calc(var(--lift) + 18px);
+  width: 114px;
+  height: 114px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #0d252991, #11282981 60%, #96aa8540);
+  border: 1.5px solid #f6e3ab8f;
+  box-shadow:
+    inset 0 0 0 6px #09232047,
+    0 3px 6px #05131455;
+}
+#stick::before {
+  content: '';
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  border: 1px dashed #fff5cf77;
+}
+#stick i {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #f5e5b5ed, #b89056ed);
+  border: 3px solid #fff2c299;
+  box-shadow: 0 2px 6px #0a171978;
+  pointer-events: none;
+}
+#stick span {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border: 5px solid transparent;
+  border-bottom: 7px solid #fff2c2cf;
+  transform: rotate(var(--r)) translateY(-47px);
+}
+#controls .actions {
+  position: absolute;
+  bottom: calc(var(--lift) + 12px);
+  right: 12px;
+  width: 154px;
+  height: 144px;
+}
+#controls .actions button {
+  position: absolute;
+  border-radius: 50%;
+}
+#controls .actions .attack {
+  right: 2px;
+  bottom: 2px;
+  width: 77px;
+  height: 77px;
+  color: #fff7dc;
+  background: linear-gradient(140deg, #b55831, #773c23);
+  border: 2px solid #ffce76;
+  box-shadow:
+    0 3px 8px #14151175,
+    inset 0 0 0 4px #67311c8a;
+  font-size: 13px;
+}
+#controls .attack svg {
+  height: 32px;
+  width: 32px;
+  stroke: #fff4c3;
+}
+#controls .actions .secondary {
+  bottom: 6px;
+  left: 6px;
+  width: 57px;
+  height: 57px;
+}
+#controls .actions .switch {
+  right: 12px;
+  top: 4px;
+  width: 54px;
+  height: 54px;
+}
+#controls .actions .board {
+  left: 19px;
+  top: 12px;
+  width: 53px;
+  height: 53px;
+}
+#controls .placing {
+  position: absolute;
+  bottom: calc(var(--lift) + 18px);
+  right: 14px;
+  display: flex;
+  gap: 7px;
+}
+#controls .placing button {
+  width: 61px;
+  height: 55px;
+}
+#controls .placing .confirm {
+  background: #256b55;
+  border-color: #9fe5be;
+}
+#controls .placing .confirm:disabled {
+  background: #6f3730;
+}
+.mobile dialog {
+  width: min(620px, 94vw);
+  max-height: calc(100% - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-width: calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  padding: 15px;
+  font-size: 14px;
+  overscroll-behavior: contain;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.mobile dialog h2 {
+  font-size: 18px;
+  padding-right: 56px;
+}
+.mobile dialog #close {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  padding: 10px 8px;
+  min-height: 44px;
+}
+.mobile dialog #items {
+  clear: both;
+  gap: 6px;
+}
+.mobile #items button {
+  padding: 10px 5px;
+  min-height: 46px;
+}
+.mobile #items small {
+  font-size: 12px;
+}
+.mobile dialog #msg {
+  position: sticky;
+  bottom: 0;
+  background: #132c30;
+}
+.mobile #metrics {
+  top: 22% !important;
+  font-size: 11px !important;
+}
+@media (orientation: portrait) {
+  .mobile #controls {
+    --lift: 61px;
+    --unit: 48px;
+  }
+  #controls .belt {
+    left: 50%;
+  }
+  #controls #stick {
+    left: 11px;
+  }
+  #controls .actions {
+    right: 6px;
+  }
+}
+@media (max-height: 355px), (max-width: 350px) {
+  .mobile #controls {
+    --unit: 44px;
+  }
+  #controls #stick {
+    width: 99px;
+    height: 99px;
+    left: 9px;
+    bottom: calc(var(--lift) + 9px);
+  }
+  #stick span {
+    transform: rotate(var(--r)) translateY(-40px);
+  }
+  #controls .actions {
+    transform-origin: right bottom;
+    transform: scale(0.9);
+    bottom: calc(var(--lift) + 6px);
+    right: 6px;
+  }
+}
+@media (min-height: 650px) and (min-width: 760px) {
+  .mobile #controls {
+    --unit: 60px;
+  }
+  #controls .belt {
+    gap: 10px;
+    bottom: 18px;
+  }
+  #controls .actions {
+    transform: scale(1.2);
+    transform-origin: right bottom;
+    right: 22px;
+    bottom: calc(var(--lift) + 20px);
+  }
+  #controls #stick {
+    left: 30px;
+    bottom: calc(var(--lift) + 26px);
+    width: 136px;
+    height: 136px;
+  }
+}
+
+.mobile dialog h2 {
+  position: sticky;
+  top: -15px;
+  background: #132c30;
+  margin: -15px -15px 5px;
+  padding: 18px 85px 12px 15px;
+  min-height: 59px;
+}
+.mobile dialog #close {
+  z-index: 2;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .mobile dialog[open][data-page='map'] {
+    display: grid;
+    grid-template-columns:
+      min(72%, calc((100dvh - 54px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 1.28))
+      1fr;
+    grid-template-rows: auto auto 1fr;
+    column-gap: 12px;
+    width: min(94vw, 800px);
+    padding: 9px;
+  }
+  .mobile dialog[data-page='map'] #info {
+    display: contents;
+  }
+  .mobile dialog[data-page='map'] #close {
+    position: static;
+    grid-area: 1/2;
+    justify-self: end;
+  }
+  .mobile dialog[data-page='map'] h2 {
+    position: static;
+    grid-area: 2/2;
+    margin: 10px 0 0;
+    padding: 0;
+    font-size: 15px;
+    min-height: 0;
+  }
+  .mobile dialog[data-page='map'] #atlas {
+    grid-area: 1/1/4/2;
+    align-self: center;
+  }
+  .mobile dialog[data-page='map'] small {
+    grid-area: 3/2;
+    line-height: 1.6;
+  }
+  .mobile dialog[data-page='map'] :is(#items, #msg) {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-width: 630px) {
+  #controls .belt {
+    gap: 3px;
+  }
+  .mobile #controls {
+    --unit: 44px;
+  }
+}
+
+dialog[data-page='craft'] .inventory {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 9px 12px;
+  background: #0c2225;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.inventory b {
+  color: #ffda83;
+}
+.inventory span:last-child,
+.inventory span:last-child b,
+.crystal {
+  color: #e5afff;
+}
+.price {
+  display: block;
+  margin: 2px 0 4px;
+  color: #afedcd;
+  font-weight: 600;
+}
+.price span {
+  white-space: nowrap;
+}
+.missing {
+  color: #ffa99a;
+}
+dialog[data-page='craft'] #items button:disabled {
+  opacity: 1;
+  color: #b6c9c0;
+  background: #1a3437;
+  border-color: #395356;
+  -webkit-text-fill-color: currentColor;
+}
+dialog[data-page='craft'] #items button:disabled small {
+  color: #b1c4bb;
+}
+dialog[data-page='craft'] button:not(:disabled) .price {
+  color: #ffda83;
+}

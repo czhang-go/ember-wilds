@@ -1,0 +1,9 @@
+node_modules/
+dist/
+/ember-wilds-web.zip
+.DS_Store
+.env
+.env.*
+!.env.example
+*.local
+*.log

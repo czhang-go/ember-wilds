@@ -1,0 +1,299 @@
+dialog[data-page='heroes'] {
+  width: min(690px, 95vw);
+  background: radial-gradient(ellipse at 50% -60%, #376264, #102729 68%);
+  max-height: 94dvh;
+  overflow: auto;
+}
+dialog[data-page='heroes'] #items {
+  display: block;
+  margin-bottom: 0;
+}
+.roster {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 9px;
+  clear: both;
+}
+.roster button {
+  background: radial-gradient(ellipse at 50% 10%, color-mix(in srgb, var(--tint) 24%, #0d2226), #102328);
+  border: 1px solid #516968;
+  padding: 10px 0;
+  color: var(--tint);
+  position: relative;
+  overflow: hidden;
+}
+.roster button[aria-pressed='true'],
+.roster button:hover {
+  border-color: var(--tint);
+  box-shadow:
+    inset 0 0 0 1px var(--tint),
+    inset 0 0 28px color-mix(in srgb, var(--tint) 22%, transparent);
+}
+.roster button[aria-pressed='true']:after {
+  content: '◆';
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  font-size: 11px;
+}
+.roster small {
+  margin: 1px 0 0;
+  color: #cedcd2;
+}
+.portrait {
+  display: block;
+  width: 73%;
+  margin: 0 auto 6px;
+  max-width: 102px;
+  border-radius: 50%;
+  background: #0d2326;
+  box-shadow: 0 0 0 1px #d6d0aa65;
+}
+.hero-details > b {
+  color: var(--tint);
+  font-size: 18px;
+}
+.attributes {
+  margin: 5px 0 13px;
+  color: #d5d9c7;
+  font-size: 14px;
+}
+.ability {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 36px 86px 1fr 49px;
+  gap: 6px;
+  border-top: 1px solid #64807a66;
+  padding: 10px 0;
+  font-size: 14px;
+}
+.ability svg,
+.ability strong {
+  color: var(--tone);
+}
+.ability svg {
+  width: 27px;
+}
+.ability em {
+  color: #abcac3;
+  font-style: normal;
+  text-align: right;
+}
+dialog #items .begin {
+  width: 100%;
+  background: var(--tint);
+  color: #102526;
+  font-weight: 800;
+  margin-top: 13px;
+  padding: 12px;
+}
+#hero-skills:not([hidden]) {
+  display: flex;
+  position: fixed;
+  bottom: clamp(58px, 10vh, 124px);
+  left: 1.6vw;
+  gap: 6px;
+}
+#hero-skills button {
+  touch-action: none;
+  user-select: none;
+  padding: 3px 0;
+  position: relative;
+  color: var(--tone);
+  background: radial-gradient(
+    circle at 50% 15%,
+    color-mix(in srgb, var(--tone) 22%, #122c30),
+    #0e2329 78%
+  );
+  border: 1.5px solid var(--tone);
+  width: clamp(48px, 5.1vw, 74px);
+  aspect-ratio: 1;
+  border-radius: 15px;
+  box-shadow: 0 3px 5px #06122166;
+  font-weight: 650;
+  font-size: clamp(11px, 1vw, 15px);
+}
+#hero-skills svg {
+  display: block;
+  height: 50%;
+  max-width: 65%;
+  margin: auto auto 2px;
+}
+#hero-skills b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  font-size: 19px;
+  color: white;
+  text-shadow: 0 1px 4px black;
+}
+#hero-skills button:disabled {
+  opacity: 1;
+}
+#hero-skills button:disabled svg {
+  opacity: 0.2;
+}
+#hero-skills button.armed,
+#hero-skills button:enabled:hover {
+  box-shadow:
+    0 0 0 2px #fff5ba,
+    inset 0 0 14px var(--tone);
+}
+.mobile #hero-skills {
+  left: calc(48% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
+  transform: translateX(-50%);
+  bottom: calc(72px + env(safe-area-inset-bottom));
+}
+.mobile #hero-skills button {
+  width: 48px;
+  font-size: 11px;
+  border-radius: 50%;
+}
+.mobile .ability {
+  grid-template-columns: 28px 35px 1fr 37px;
+  font-size: 12px;
+  gap: 5px;
+}
+.mobile .attributes {
+  font-size: 12px;
+}
+.mobile .roster {
+  gap: 5px;
+}
+.mobile .roster small {
+  font-size: 11px;
+}
+.mobile .roster button {
+  font-size: 14px;
+}
+@media (orientation: portrait) {
+  .mobile #hero-skills {
+    left: auto;
+    right: calc(10px + env(safe-area-inset-right));
+    transform: none;
+    bottom: calc(224px + env(safe-area-inset-bottom));
+  }
+}
+@media (min-height: 650px) and (min-width: 760px) and (orientation: landscape) {
+  .mobile #hero-skills {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  .mobile #hero-skills button {
+    width: 58px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .mobile dialog[data-page='heroes'] {
+    width: 96vw;
+  }
+  .mobile dialog[data-page='heroes'] #info {
+    float: left;
+    width: 32%;
+  }
+  .mobile dialog[data-page='heroes'] .roster {
+    grid-template-columns: 1fr 1fr;
+  }
+  .mobile .roster button {
+    padding: 4px;
+  }
+  .mobile .portrait {
+    width: 52px;
+    margin-bottom: 2px;
+  }
+  .mobile dialog[data-page='heroes'] #items {
+    clear: none;
+    margin: 4px 0 0 35%;
+  }
+  .mobile .ability {
+    padding: 5px 0;
+  }
+  .mobile .attributes {
+    margin: 2px 0 4px;
+  }
+  .mobile dialog #items .begin {
+    margin-top: 5px;
+    padding: 6px;
+  }
+}
+
+#language {
+  float: right;
+  position: relative;
+  z-index: 2;
+  font-size: 14px;
+  font-weight: 650;
+  color: #ffe1a0;
+  padding: 9px 14px;
+  margin-right: 8px;
+}
+#language:not([hidden]) + h2 {
+  min-height: 40px;
+}
+.mobile #language {
+  position: sticky;
+  top: -6px;
+  min-height: 44px;
+  font-size: 13px;
+  margin-right: 4px;
+  padding: 8px;
+}
+.mobile dialog:has(#language:not([hidden])) h2 {
+  padding-right: 145px;
+}
+:lang(en) .ability {
+  grid-template-columns: 34px 78px 1fr 35px;
+  line-height: 1.35;
+}
+:lang(en) #hero-skills button {
+  font-size: clamp(10px, 0.94vw, 14px);
+}
+html.mobile:lang(en) #hero-skills button {
+  font-size: 11px;
+}
+html.mobile:lang(en) .ability {
+  grid-template-columns: 24px 39px 1fr 27px;
+  gap: 4px;
+}
+html.mobile:lang(en) .ability svg {
+  width: 22px;
+}
+html.mobile:lang(en) #controls button {
+  font-size: 11px;
+}
+html.mobile:lang(en) #controls .attack {
+  font-size: 13px;
+}
+html.mobile:lang(en) .attributes {
+  font-size: 11px;
+}
+html:lang(en) dialog small {
+  line-height: 1.4;
+}
+html:lang(en) dialog p {
+  line-height: 1.45;
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .mobile dialog[data-page='heroes'] #language {
+    min-height: 35px;
+  }
+  .mobile dialog[data-page='heroes'] .hero-details > b {
+    font-size: 14px;
+  }
+  .mobile dialog[data-page='heroes'] #items small {
+    font-size: 11px;
+  }
+}
+
+html.mobile:lang(en) dialog[data-page='craft'] .inventory {
+  clear: both;
+  gap: 5px 10px;
+  font-size: 12px;
+}
+html.mobile:lang(en) dialog[data-page='heroes'] #items {
+  line-height: 1.2;
+}
+html.mobile dialog[data-page='heroes'] .roster {
+  padding-top: 4px;
+}

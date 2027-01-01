@@ -1,0 +1,302 @@
+import { en, tr } from './i18n'
+import { heroes } from './heroes'
+import { costs, type Game, type Snapshot } from './simulation'
+import type { Point, Preview } from './ecs'
+import { clamp, dist, alive, nearest, pos } from './math'
+import { canvas, pick, skillPoint, overWorkshop, pointer, project } from './render'
+import './mobile.css'
+
+const icons = {
+  magic: 'M2 21 14 9m-3-3 2-4 2 4 5 1-4 3 1 5-4-3-4 3 1-5-4-3z',
+  map: 'M2 5l7-3 7 3 6-3v17l-6 3-7-3-7 3zM9 2v17M16 5v17',
+  team: 'M2 5h20M2 12h20M2 19h20',
+  pause: 'M8 5v14M16 5v14',
+  sword: 'M5 20l5-5M4 12l8 8M8 13L18 3l4-1-1 5-10 10',
+  bow: 'M3 4q17-2 17 17L3 4m1 15L21 2m-6 1 6-1-1 6',
+  gun: 'M3 16l4 4L21 6l-4-4zM13 6l5 5M3 21l2-3',
+  pick: 'M4 21L16 5M7 3Q20 2 22 16Q16 7 7 3Z',
+  tower: 'M2 8l10-6 10 6H2M6 9v6h12V9M4 15h16M8 15l-2 7m10-7 2 7M12 9v3',
+  wall: 'M3 21V7l3-4 3 4v14M9 7l3-4 3 4v14M15 7l3-4 3 4v14M2 11h20M2 17h20',
+  meat: 'M6 15l-3 3a2 2 0 0 0 3 3l3-3m-2-4q-1-8 9-11c7-1 8 10 1 13q-6 3-10-2ZM14 8l3 1',
+  hammer: 'M4 21l9-11M6 6l5-4 10 9-4 5z',
+  vehicle: 'M3 14h18v6H3zM6 14V7h10v7M16 10l6-3M7 17h1m4 0h1m4 0h1',
+  check: 'M3 12l6 6L21 5',
+  cancel: 'M5 5l14 14M5 19L19 5',
+}
+type Icon = keyof typeof icons
+function symbol(key: Icon) {
+  return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + icons[key] + '"/></svg>'
+}
+function button(id: string, name: string, icon: Icon, cls = '') {
+  return (
+    '<button class="' +
+    cls +
+    '" data-action="' +
+    id +
+    '" aria-label="' +
+    name +
+    '">' +
+    symbol(icon) +
+    '<b>' +
+    name +
+    '</b></button>'
+  )
+}
+export function touchControls(game: Game, act: (key: string) => void, start: () => void) {
+  const root = document.getElementById('controls')!
+  root.hidden = false
+  root.innerHTML = `
+ <div class="head">${button('m', '地图', 'map')}${button('h', '暂停', 'pause')}</div>
+ <div id="stick" aria-label="移动摇杆">${[0, 90, 180, 270].map((r) => '<span style="--r:' + r + 'deg"></span>').join('')}<i></i></div>
+ <div class="belt">${button('1', '箭塔', 'tower')}${button('2', '木墙', 'wall')}${button('q', '吃肉', 'meat')}${button('b', '工坊', 'hammer')}</div>
+ <div class="actions">${button('attack', '挥剑', 'sword', 'attack')}${button('gather', '采集', 'pick', 'secondary')}${button('r', '换弩', 'bow', 'switch')}${button('f', '驾驶', 'vehicle', 'board')}</div>
+ <div class="placing" hidden>${button('cancel', '取消', 'cancel')}${button('place', '建造', 'check', 'confirm')}</div>`
+  const find = (s: string) => root.querySelector<HTMLElement>(s)!
+  const fixedLabels = Array.from(root.querySelectorAll('button')).map((button) => ({
+    button,
+    label: button.getAttribute('aria-label')!,
+  }))
+  let wasEnglish: boolean | undefined
+  const stick = find('#stick'),
+    knob = find('#stick i'),
+    attack = find('.attack')
+  const { input } = game
+  let joystick: number | undefined, trigger: number | undefined
+  let anchor: Point | undefined
+  const fingers = new Set<number>()
+  let multiTouch = false
+  const capture = (el: HTMLElement, e: PointerEvent) => {
+    e.preventDefault()
+    el.setPointerCapture(e.pointerId)
+  }
+  function steer(e: PointerEvent) {
+    if (joystick !== e.pointerId) return
+    const box = stick.getBoundingClientRect()
+    const dx = e.clientX - box.left - box.width / 2,
+      dy = e.clientY - box.top - box.height / 2
+    const d = Math.hypot(dx, dy),
+      r = box.width * 0.33
+    const k = clamp((d - 5) / (r - 5), 0, 1) / (d || 1)
+    input.stick = pos(dx * k, dy * k)
+    knob.style.transform = 'translate(' + dx * k * r + 'px,' + dy * k * r + 'px)'
+  }
+  function stopMoving() {
+    input.stick = undefined
+    joystick = undefined
+    knob.style.transform = ''
+  }
+  function stopAttack() {
+    trigger = undefined
+    input.keys[' '] = false
+    attack.classList.remove('pressed')
+  }
+  function reset() {
+    stopMoving()
+    stopAttack()
+    fingers.clear()
+    multiTouch = false
+    input.harvest = undefined
+    anchor = undefined
+  }
+  stick.onpointerdown = (e) => {
+    if (joystick !== undefined) return
+    capture(stick, e)
+    joystick = e.pointerId
+    start()
+    steer(e)
+  }
+  stick.onpointermove = steer
+  stick.onpointerup =
+    stick.onpointercancel =
+    stick.onlostpointercapture =
+      (e) => {
+        if (joystick === e.pointerId) stopMoving()
+      }
+  attack.onpointerdown = (e) => {
+    if (trigger !== undefined) return
+    capture(attack, e)
+    trigger = e.pointerId
+    attack.classList.add('pressed')
+    input.keys[' '] = true
+    act(' ')
+  }
+  attack.onpointerup =
+    attack.onpointercancel =
+    attack.onlostpointercapture =
+      (e) => {
+        if (trigger === e.pointerId) stopAttack()
+      }
+  // Secondary touches may not dispatch a compatibility click while the stick is held.
+  root.addEventListener('pointerup', (e) => {
+    if (!e.isPrimary && e.pointerType === 'touch') {
+      const button = (e.target as Element).closest('button')
+      if (
+        button &&
+        button !== attack &&
+        button.contains(document.elementFromPoint(e.clientX, e.clientY))
+      )
+        button.click()
+    }
+  })
+  root.addEventListener('click', (e) => {
+    const key = (e.target as Element).closest('button')?.dataset.action
+    if (!key || key === 'attack') return
+    start()
+    if (key === 'gather') game.collect()
+    else if (key === 'cancel') {
+      anchor = undefined
+      game.cancel()
+    } else if (key === 'place') {
+      if (!anchor) return
+      const type = game.read().placing
+      game.place(anchor)
+      if (!game.read().placing) {
+        anchor = undefined
+        if (type === '墙' && game.affordable(costs.墙)) game.plan(type)
+      }
+    } else {
+      if (key === '1' || key === '2') {
+        anchor = undefined
+        stopAttack()
+      }
+      act(key)
+    }
+  })
+  function tap(e: PointerEvent) {
+    const { p, mobs, nodes, riding } = game.read()
+    pointer(e)
+    const point = pos(e.clientX, e.clientY)
+    // Prefer the visible body over the ground behind a tall model.
+    const enemy = nearest(
+      point,
+      mobs
+        .filter(alive)
+        .map((o) => ({ ...project(o, p, o.type === '苔灯蛾' || o.type === '岩炉巨像' ? 46 : 23), o })),
+      20,
+    )
+    if (p.targeting !== null) {
+      game.click(skillPoint(game.read()))
+      return
+    }
+    if (point.x < 132 && point.y < 57) {
+      act('v')
+      return
+    }
+    if (!enemy && overWorkshop()) {
+      act('b')
+      return
+    }
+    if (!enemy && !riding) {
+      const target = nearest(
+        point,
+        nodes
+          .filter((o) => alive(o) && dist(p, o) <= 245)
+          .flatMap((o) =>
+            [0, o.type === '木' ? 55 * o.size : 18].map((lift) => ({ ...project(o, p, lift), o })),
+          ),
+        23,
+      )
+      if (target) {
+        game.collect(target.o)
+        return
+      }
+    }
+    game.click(enemy?.o ?? pick(p, point))
+    input.held = false
+  }
+  // Ignore multi-finger map gestures without turning the last release into an attack.
+  canvas.onpointerdown = (e) => {
+    if (e.button !== 0) return
+    capture(canvas, e)
+    fingers.add(e.pointerId)
+    if (game.read().p.targeting !== null) pointer(e)
+    if (fingers.size > 1) multiTouch = true
+  }
+  canvas.onpointermove = (e) => {
+    if (fingers.has(e.pointerId) && !multiTouch && game.read().p.targeting !== null) pointer(e)
+    if (fingers.has(e.pointerId) && !multiTouch && game.read().placing)
+      anchor = pick(game.read().p, pos(e.clientX, e.clientY))
+  }
+  function release(e: PointerEvent) {
+    if (!fingers.delete(e.pointerId)) return
+    if (e.type === 'pointerup' && !multiTouch) {
+      start()
+      if (game.read().placing) anchor = pick(game.read().p, pos(e.clientX, e.clientY))
+      else tap(e)
+    }
+    if (!fingers.size) multiTouch = false
+  }
+  canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = release
+  function preview(s: Snapshot) {
+    if (!s.placing) {
+      anchor = undefined
+      return null
+    }
+    anchor ??= pos(s.p.x + 100, s.p.y - 38)
+    return game.preview(anchor)
+  }
+  function setAction(selector: string, name: string, icon: Icon) {
+    name = tr(name)
+    const button = find(selector)
+    if (button.getAttribute('aria-label') !== name) {
+      button.setAttribute('aria-label', name)
+      button.innerHTML = symbol(icon) + '<b>' + name + '</b>'
+    }
+  }
+  function sync(s: Snapshot, plan: Preview | null) {
+    if (wasEnglish !== en) {
+      wasEnglish = en
+      stick.setAttribute('aria-label', tr('移动摇杆'))
+      for (const { button, label } of fixedLabels) {
+        button.setAttribute('aria-label', tr(label))
+        button.querySelector('b')!.textContent = tr(label)
+      }
+    }
+    const { p, tank, riding, placing } = s
+    setAction(
+      '[data-action=h]',
+      s.party.length > 1 ? (en ? 'Menu' : '菜单') : '暂停',
+      s.party.length > 1 ? 'team' : 'pause',
+    )
+    find('.actions').hidden = !!placing
+    find('.placing').hidden = !placing
+    find('.belt').hidden = !!placing
+    ;(find('.confirm') as HTMLButtonElement).disabled = !plan?.valid
+    find('.board').hidden = !tank || (!riding && dist(p, tank) > 95)
+    find('.switch').hidden = find('.secondary').hidden = riding
+    if (riding) {
+      const slash = tank?.mode === 2
+      setAction('.attack', slash ? '横扫' : '开火', slash ? 'sword' : 'gun')
+      setAction('.board', '下车', 'vehicle')
+    } else {
+      setAction('.board', '驾驶', 'vehicle')
+      setAction(
+        '.attack',
+        p.bow ? heroes[p.hero].weapon : '挥剑',
+        p.bow ? (p.hero === 'mage' ? 'magic' : 'bow') : 'sword',
+      )
+      setAction(
+        '.switch',
+        p.bow ? '换剑' : p.hero === 'mage' ? '换杖' : p.hero === 'sage' ? '换弓' : '换弩',
+        p.bow ? 'sword' : p.hero === 'mage' ? 'magic' : 'bow',
+      )
+      const nearby = nearest(p, s.nodes.filter(alive), 245)
+      setAction(
+        '.secondary',
+        input.harvest
+          ? '停止'
+          : !nearby
+            ? '采集'
+            : nearby.type === '木'
+              ? '伐木'
+              : nearby.crystal
+                ? '星晶'
+                : '采矿',
+        input.harvest ? 'cancel' : 'pick',
+      )
+    }
+  }
+  window.addEventListener('resize', reset)
+  root.oncontextmenu = (e) => e.preventDefault()
+  return { reset, preview, sync }
+}

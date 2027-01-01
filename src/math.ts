@@ -1,0 +1,26 @@
+import type { Point } from './ecs'
+export const tau = Math.PI * 2,
+  dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y),
+  clamp = (n: number, l: number, h: number) => Math.max(l, Math.min(n, h)),
+  alive = (o: { hp: number }) => o.hp > 0
+export const pos = (x: number, y: number) => ({ x, y })
+export function nearest<T extends Point>(a: Point, list: readonly T[], r = Infinity) {
+  let b: T | undefined
+  for (const o of list) {
+    const d = dist(a, o)
+    if (d < r) {
+      b = o
+      r = d
+    }
+  }
+  return b
+}
+export function randomStream(seed: number) {
+  return () => {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+}
+export function along(a: Point, b: Point, t: number) {
+  return pos(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+}

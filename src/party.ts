@@ -1,0 +1,297 @@
+import type { Controls, Mob, Point, Resource } from './ecs'
+import { heroes, roster, skillKeys, skills, type Hero } from './heroes'
+import type { Game, Snapshot } from './simulation'
+import { pos } from './math'
+
+// Commands carry intent only. Never accept a position, hit, loot or price as an outcome.
+type Command =
+  | ['input', string, Point | null, boolean, Point]
+  | ['key', string]
+  | ['attack', Point]
+  | ['build', '墙' | '塔', Point]
+  | ['skill', number, Point?]
+  | ['collect', number]
+  | ['hero', Hero]
+  | ['buy', string, number[]]
+  | ['hatch' | 'pet' | 'stop']
+
+function point(value: unknown): value is Point {
+  const o = value as Point
+  return (
+    !!o && Number.isFinite(o.x) && Number.isFinite(o.y) && Math.abs(o.x) < 10000 && Math.abs(o.y) < 10000
+  )
+}
+const coords = (o: Point) => pos(o.x, o.y)
+const heldKeys = ['a', 'd', 'w', 's', 'e', ' ']
+export function movement(input: Controls): Command {
+  return [
+    'input',
+    heldKeys.filter((k) => input.keys[k]).join(''),
+    input.stick ?? null,
+    input.held,
+    coords(input.aim),
+  ]
+}
+export function command(game: Game, id: number, data: unknown) {
+  const input = game.controls(id)
+  if (!input || !Array.isArray(data) || game.read().over) return
+  const [op, a, b, c, d] = data
+  if (op === 'input') {
+    if (typeof a !== 'string' || (b !== null && !point(b)) || !point(d)) return
+    for (const key of heldKeys) input.keys[key] = a.includes(key)
+    input.stick = b ? coords(b) : undefined
+    input.held = c === true
+    if (input.held) input.aim = coords(d)
+    return
+  }
+  game.asGuest(id, () => {
+    switch (op) {
+      case 'key':
+        if (['r', 'q', 'f', ' '].includes(a)) game.press(a)
+        break
+      case 'attack':
+        if (point(a)) {
+          const wasHeld = input.held
+          game.click(coords(a))
+          input.held = wasHeld
+        }
+        break
+      case 'skill':
+        if (
+          Number.isInteger(a) &&
+          a >= 0 &&
+          a < 3 &&
+          (point(b) || !skills[heroes[game.read().p.hero].skills[a]].range)
+        )
+          game.cast(a, point(b) ? coords(b) : undefined)
+        break
+      case 'build':
+        if ((a === '墙' || a === '塔') && point(b)) {
+          game.plan(a)
+          game.place(coords(b))
+          game.cancel()
+        }
+        break
+      case 'hero':
+        if (roster.includes(a)) game.chooseHero(a)
+        break
+      case 'collect':
+        if (a === -1) game.collect()
+        else if (Number.isInteger(a) && game.ecs.nodes[a]) game.collect(game.ecs.nodes[a])
+        break
+      case 'buy': {
+        const item = game.recipes().find((item) => item.name === a)
+        if (item && Array.isArray(b) && item.cost.every((n, i) => n === b[i])) {
+          const ok = item.buy()
+          game.report(ok ? '已购买' : '材料不足', ok ? 'Done!' : 'Need more items')
+        } else game.report('价格已变，请重新打开工坊', 'The price changed. Open the shop again.')
+        break
+      }
+      case 'hatch':
+        game.hatch()
+        break
+      case 'pet':
+        game.togglePet()
+        break
+      case 'stop':
+        input.harvest = undefined
+        game.cancel()
+    }
+  })
+}
+
+// The map is seeded. Transfer only resource health and keep stable mob identities for animation.
+export function encoder(game: Game) {
+  const ids = new WeakMap<Mob, number>()
+  let serial = 0
+  function mob(o: Mob) {
+    if (!ids.has(o)) ids.set(o, ++serial)
+    return { ...o, id: ids.get(o) }
+  }
+  return () => {
+    const s = game.read()
+    const messages = s.party.map((actor) => {
+      let { notice, noticeEn, ttl } = s
+      if (actor.seat !== 1)
+        game.asGuest(actor.seat, () => {
+          const local = game.read()
+          if (local.ttl > 0) ({ notice, noticeEn, ttl } = local)
+        })
+      const harvest = game.controls(actor.seat)?.harvest
+      return { notice, noticeEn, ttl, harvest: s.nodes.findIndex((o) => o === harvest) }
+    })
+    return JSON.stringify(
+      {
+        ...s,
+        p: undefined,
+        keys: undefined,
+        placing: null,
+        driver: s.driver?.seat,
+        party: s.party.map((o) => ({
+          ...o,
+          targeting: null,
+          work: o.work && { ...o.work, node: s.nodes.indexOf(o.work.target), target: undefined },
+        })),
+        nodes: s.nodes.map((o) => o.hp).join(''),
+        looted: [...s.looted],
+        messages,
+        mobs: s.mobs.map(mob),
+        fallen: s.fallen.map((f) => ({ ...f, mob: mob(f.mob) })),
+      },
+      (key, v) => {
+        if (key === 'route' || key === 'path' || key === 'searchAt' || key === 'followUntil')
+          return undefined
+        if ((key === 'ally' || key === 'target') && v)
+          return { x: v.x, y: v.y, type: v.type, hp: v.hp, cast: !!v.cast }
+        return typeof v === 'number' ? Math.round(v * 1000) / 1000 : v
+      },
+    )
+  }
+}
+
+export function decoder(nodes: Resource[], id: number) {
+  let cache = new Map<number, Mob>()
+  return (text: string): Snapshot & { harvest: number } => {
+    const s = JSON.parse(text, (key, value) => {
+      if (
+        ['__proto__', 'prototype', 'constructor'].includes(key) ||
+        (typeof value === 'string' && /[<>&]/.test(value)) ||
+        (typeof value === 'number' && !Number.isFinite(value))
+      )
+        throw Error('Invalid data')
+      return value
+    })
+    if (
+      s.nodes.length !== nodes.length ||
+      !Array.isArray(s.drops) ||
+      !Array.isArray(s.respawns) ||
+      !Array.isArray(s.party) ||
+      !s.party.length ||
+      s.party.length > 4 ||
+      !Array.isArray(s.bag) ||
+      s.bag.length !== 5 ||
+      !s.bag.every(Number.isSafeInteger)
+    )
+      throw Error('Map mismatch')
+    const next = new Map<number, Mob>()
+    function restore(m: Mob & { id: number }) {
+      const live = cache.get(m.id) ?? m
+      if (live !== m) {
+        for (const k of Object.keys(live)) if (!Object.hasOwn(m, k)) Reflect.deleteProperty(live, k)
+        Object.assign(live, m)
+      }
+      next.set(m.id, live)
+      return live
+    }
+    s.mobs = s.mobs.map(restore)
+    for (const f of s.fallen) f.mob = restore(f.mob)
+    cache = next
+    nodes.forEach((n, i) => (n.hp = Number(s.nodes[i])))
+    for (const [i, actor] of s.party.entries()) {
+      if (
+        !roster.includes(actor.hero) ||
+        !Array.isArray(actor.relics) ||
+        !Number.isInteger(actor.seat) ||
+        actor.seat < 1 ||
+        actor.seat > 4
+      )
+        throw Error('Bad player')
+      if (actor.work) actor.work.target = nodes[actor.work.node]
+      if (actor.seat === id) {
+        s.p = actor
+        const { notice, noticeEn, ttl, harvest } = s.messages[i]
+        Object.assign(s, { notice, noticeEn, ttl, harvest })
+      }
+      if (actor.seat === s.driver) s.driver = actor
+    }
+    if (!s.p) throw Error('Missing player')
+    s.driver ??= null
+    s.riding = s.p === s.driver
+    s.nodes = nodes
+    s.looted = new Set<string>(s.looted)
+    s.nextRaid ??= Infinity
+    return s
+  }
+}
+
+// Guests aim locally. Only a host snapshot can change the world or finish a purchase.
+export function guestController(local: Game, id: number, send: (cmd: Command) => void) {
+  const decode = decoder(local.ecs.nodes, id)
+  const { input } = local
+  let state: Snapshot
+  function receive(text: string) {
+    const frame = decode(text)
+    if (state && frame.p.hero === state.p.hero && !frame.riding) frame.p.targeting = state.p.targeting
+    frame.keys = input.keys
+    input.harvest = frame.nodes[frame.harvest]
+    local.mirror(frame)
+    state = frame
+  }
+  function read() {
+    return { ...state, keys: input.keys, placing: local.read().placing }
+  }
+  function cast(slot: number, at?: Point) {
+    const p = state.p
+    if (state.riding || p.cooldowns[slot] > 0) return false
+    const cancel = p.targeting === slot
+    local.cancel()
+    input.held = false
+    if (!at && skills[heroes[p.hero].skills[slot]].range) p.targeting = cancel ? null : slot
+    else send(['skill', slot, at])
+    return true
+  }
+  function place(at: Point) {
+    const preview = local.preview(at)
+    if (!preview) return
+    send(['build', preview.type, coords(at)])
+    if (preview.valid) local.cancel()
+  }
+  const controls: Partial<Game> = {
+    read,
+    cast,
+    place,
+    update: () => {},
+    cancel: () => {
+      local.cancel()
+      send(['stop'])
+    },
+    click(at) {
+      if (state.p.targeting !== null) cast(state.p.targeting, at)
+      else if (read().placing) place(at)
+      else {
+        input.held = true
+        input.aim = coords(at)
+        send(['attack', coords(at)])
+      }
+    },
+    press(k) {
+      const slot = skillKeys.indexOf(k)
+      if (slot >= 0) cast(slot)
+      else if (k === '1' || k === '2') local.press(k)
+      else if (['r', 'q', 'f', ' ', 'e'].includes(k)) {
+        state.p.targeting = null
+        if (k !== 'e') send(['key', k])
+      }
+    },
+    chooseHero(hero) {
+      if (!local.canChooseHero()) return false
+      send(['hero', hero])
+      return true
+    },
+    collect(target) {
+      state.p.targeting = null
+      send(['collect', target ? state.nodes.indexOf(target) : -1])
+    },
+    recipes: () =>
+      local.recipes().map((item) => ({
+        ...item,
+        buy() {
+          send(['buy', item.name, item.cost])
+          return false
+        },
+      })),
+    hatch: () => send(['hatch']),
+    togglePet: () => send(['pet']),
+  }
+  return { receive, controls }
+}

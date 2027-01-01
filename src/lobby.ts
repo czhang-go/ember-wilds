@@ -1,0 +1,397 @@
+import { normalizeCode } from './roomCode'
+import type { Game } from './simulation'
+import type { Room } from './room'
+import { roster, heroes, type Hero } from './heroes'
+import { en, tr } from './i18n'
+import './lobby.css'
+
+const t = (zh: string, eng: string) => (en ? eng : zh)
+export const partyLabel = () => t('好友联机', 'Play with friends')
+export function lobby(
+  room: Room,
+  game: Game,
+  initial: boolean,
+  selected: Hero,
+  invite: string,
+  created: () => void,
+  back: () => void,
+  exit: () => void,
+) {
+  const dlg = document.querySelector('dialog')!
+  const info = dlg.querySelector<HTMLElement>('#info')!
+  const box = dlg.querySelector<HTMLElement>('#items')!
+  const msg = dlg.querySelector<HTMLElement>('#msg')!
+  box.replaceChildren()
+  dlg.scrollTop = 0
+  msg.textContent = ''
+  msg.setAttribute('role', 'status')
+  const { party, p } = game.read()
+  dlg.querySelector('h2')!.textContent = partyLabel()
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = '', parent: HTMLElement = box) => {
+    const node = document.createElement(tag)
+    node.textContent = text
+    parent.append(node)
+    return node
+  }
+  function button(id: string, text: string, fn: () => void) {
+    const b = el('button', text)
+    b.id = id
+    b.onclick = fn
+    return b
+  }
+  info.replaceChildren()
+  const heading = el(
+    'b',
+    room.connected
+      ? party
+          .map(
+            (o) => 'P' + o.seat + ' ' + tr(heroes[o.hero].name) + (p === o ? t('（你）', ' (you)') : ''),
+          )
+          .join('   ·   ')
+      : t('2–4 人合作守营', '2–4 players · Protect the fire'),
+    info,
+  )
+  el(
+    'small',
+    t(
+      '共享背包和营火，各自升级。倒下后回营复活。联机时菜单不会暂停，房主请保持网页在前台。',
+      'Share a bag and a fire. Level up on your own. Come back at camp if you fall. Menus won’t pause play. Keep the host tab open and on screen.',
+    ),
+    info,
+  )
+  const warn = () =>
+    el(
+      'small',
+      t(
+        '链接和回码含网络地址，只与信任的朋友私下交换。每位朋友需要新链接，3 分钟内使用。',
+        'Links and codes can show your network address. Share only with friends you trust. Use a new link for each friend within 3 minutes.',
+      ),
+    )
+  const reset = () => {
+    room.cancel()
+    lobby(room, game, initial, selected, invite, created, back, exit)
+  }
+  function field(id: string, label: string, value = '', readOnly = false) {
+    const text = el('label', label)
+    const input = el('textarea', '', text)
+    input.rows = 2
+    input.id = id
+    input.value = value
+    input.readOnly = readOnly
+    input.spellcheck = false
+    input.autocapitalize = 'off'
+    input.maxLength = 24000
+    input.onfocus = () => input.select()
+    if (readOnly)
+      button('copy', t('复制', 'Copy'), async () => {
+        input.focus()
+        input.select()
+        let ok = false
+        try {
+          await navigator.clipboard.writeText(value)
+          ok = true
+        } catch {
+          try {
+            ok = document.execCommand('copy')
+          } catch {
+            /* manual copy */
+          }
+        }
+        msg.textContent = ok
+          ? t('已复制', 'Copied!')
+          : t('请长按选中文字，手动复制。', 'Select the text and copy it.')
+      })
+    return input
+  }
+  function waiting() {
+    msg.textContent = ''
+    box.replaceChildren()
+    dlg.scrollTop = 0
+    el('b', t('正在准备连接…', 'Getting ready…'))
+  }
+  function fail() {
+    reset()
+    msg.textContent = t(
+      '连接失败。检查链接是否完整，或请房主重新邀请。也可以试试同一 Wi-Fi。',
+      'Can’t connect. Check the link or ask for a new one. Try the same Wi-Fi.',
+    )
+  }
+  function current() {
+    return dlg.open && info.firstChild === heading && dlg.dataset.page === 'lobby'
+  }
+  if (!window.RTCPeerConnection || !window.CompressionStream || !window.DecompressionStream) {
+    el('small', t('这个浏览器不支持直连，请更新浏览器。', 'Update your browser to play with friends.'))
+    button('back', tr('返回'), back)
+    return
+  }
+  if (initial) {
+    const label = el('label', t('我的主角', 'My hero'))
+    const select = el('select', '', label)
+    for (const id of roster)
+      el('option', tr(heroes[id].name) + ' · ' + tr(heroes[id].role), select).value = id
+    select.value = selected
+    select.onchange = () => (selected = select.value as Hero)
+  }
+  function hostForm() {
+    const label = el(
+      'label',
+      t(
+        '跨网络尝试直连 · 使用 Cloudflare STUN 查询公网地址',
+        'Try other networks · Find my address with Cloudflare STUN',
+      ),
+    )
+    const online = el('input', '', label)
+    label.prepend(online)
+    online.type = 'checkbox'
+    online.checked = true
+    online.id = 'online'
+    button('invite', t('创建邀请链接', 'Make a link'), async () => {
+      if (initial) game.chooseHero(selected)
+      waiting()
+      let url = ''
+      try {
+        url = await room.invite(online.checked)
+      } catch {
+        if (current()) fail()
+        return
+      }
+      if (!current() || !room.waiting) return
+      box.replaceChildren()
+      if (['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname))
+        el(
+          'small',
+          t(
+            '当前链接只能在这台设备上打开。跨设备请从局域网网址或已部署的网站创建邀请。',
+            'This link only opens on this device. Use your Wi-Fi site or the live site to invite another device.',
+          ),
+        )
+      field(
+        'offer',
+        t(
+          '1　把链接发给一位朋友，保持本页打开。',
+          '1　Send the link to one friend. Keep this page open.',
+        ),
+        url,
+        true,
+      )
+      const answer = field(
+        'answer',
+        t('2　把朋友发回的连接码粘贴在这里。', '2　Paste the code your friend sends back.'),
+      )
+      const accept = button('accept', t('确认连接', 'Connect'), async () => {
+        accept.disabled = true
+        msg.textContent = t('正在连接…', 'Connecting…')
+        try {
+          await room.accept(answer.value)
+        } catch {
+          msg.textContent = t(
+            '回码无效，请粘贴本次邀请对应的完整回码。',
+            'Paste the full code for this link.',
+          )
+          accept.disabled = false
+        }
+      })
+      button('reset', t('取消邀请', 'Cancel link'), reset)
+      warn()
+    })
+  }
+  function joinForm() {
+    const offer = field('paste', t('收到邀请？在这里粘贴链接', 'Got a link? Paste it here.'), invite)
+    el(
+      'small',
+      t(
+        '跨网络邀请会通过 Cloudflare STUN 查询你的公网地址。',
+        'For links across networks, Cloudflare STUN checks your public address.',
+      ),
+    )
+    button('join', t('生成回码', 'Make my code'), async () => {
+      waiting()
+      let answer = ''
+      try {
+        answer = await room.reply(offer.value, selected)
+      } catch {
+        if (current()) fail()
+        return
+      }
+      if (!current() || !room.waiting) return
+      box.replaceChildren()
+      field(
+        'reply',
+        t(
+          '把回码发给房主。请留在本页，确认后自动进入。',
+          'Send this code to the host. Stay here. You’ll join when the host connects.',
+        ),
+        answer,
+        true,
+      )
+      button('reset', t('取消加入', 'Cancel'), reset)
+      warn()
+    })
+  }
+  function codeError(e: unknown) {
+    if (!current()) return
+    const reason = e instanceof Error ? e.message : 'service'
+    if (reason === 'cancel') return
+    reset()
+    const errors: Record<string, string> = {
+      missing: t('找不到房间，请核对网址和房间码。', 'Room not found. Check the site and code.'),
+      full: t('房间已满，等有空位再试。', 'Room full. Try again later.'),
+      timeout: t(
+        '无法直连，请尝试同一 Wi-Fi 或用邀请链接。',
+        'Can’t connect. Try the same Wi-Fi or use a link.',
+      ),
+    }
+    msg.textContent =
+      errors[reason] ??
+      t(
+        '暂时连不上房间码服务，请稍后再试或使用邀请链接。',
+        'Can’t reach the room service. Try again later or use a link.',
+      )
+  }
+  function busyCode() {
+    waiting()
+    button('cancel-code', t('取消', 'Cancel'), reset)
+  }
+  function codeForm() {
+    button('make-code', t('创建房间', 'Create room'), async () => {
+      if (initial) game.chooseHero(selected)
+      busyCode()
+      try {
+        await room.makeCode()
+        if (current()) created()
+      } catch (e) {
+        codeError(e)
+      }
+    })
+    if (initial) {
+      const row = el('div')
+      row.className = 'join-code-row'
+      const input = el('input', '', row)
+      input.id = 'room-input'
+      input.setAttribute('aria-label', t('四位房间码', 'Room code'))
+      input.placeholder = t('四位房间码', 'Code')
+      input.maxLength = 4
+      input.autocomplete = 'off'
+      input.autocapitalize = 'characters'
+      input.spellcheck = false
+      input.enterKeyHint = 'go'
+      input.oninput = () => {
+        const upper = input.value.toUpperCase()
+        if (upper !== input.value) input.value = upper
+        msg.textContent = ''
+      }
+      const join = button('join-code', t('加入游戏', 'Join game'), async () => {
+        const code = normalizeCode(input.value)
+        if (!code) {
+          msg.textContent = t(
+            '请输入四位房间码，不含 I、O、0 和 1。',
+            'Use 4 letters or numbers. No I, O, 0 or 1.',
+          )
+          input.focus()
+          return
+        }
+        busyCode()
+        try {
+          await room.joinCode(code, selected)
+        } catch (e) {
+          codeError(e)
+        }
+      })
+      row.append(join)
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          join.click()
+        }
+      }
+    }
+    el(
+      'small',
+      t(
+        '房间码使用 PeerJS 公共服务和 Cloudflare STUN 建立直连。仅与信任的朋友分享。',
+        'Codes use PeerJS and Cloudflare STUN to connect. Only share with friends you trust.',
+      ),
+    )
+  }
+  function showCode(code: string) {
+    const panel = el('div')
+    panel.className = 'code-card'
+    el('small', t('房间码', 'Room code') + ' · ' + party.length + '/4', panel)
+    const number = el('output', code, panel)
+    number.id = 'room-code'
+    el(
+      'small',
+      party.length >= 4
+        ? t('房间已满', 'Room full')
+        : t(
+            '朋友打开同一网址，在「好友联机」输入这个码即可加入。',
+            'Friends can open this site, tap Play with friends and enter this code.',
+          ),
+      panel,
+    )
+    const copy = button('copy-code', t('复制房间码', 'Copy code'), async () => {
+      try {
+        await navigator.clipboard.writeText(code)
+        copy.textContent = t('已复制', 'Copied!')
+      } catch {
+        const selection = window.getSelection()
+        selection?.selectAllChildren(number)
+        let ok = false
+        try {
+          ok = document.execCommand('copy')
+        } catch {
+          /* code stays selected */
+        }
+        copy.textContent = ok ? t('已复制', 'Copied!') : t('请长按房间码复制', 'Hold the code to copy')
+      }
+    })
+    panel.append(copy)
+    button('stop-code', t('关闭房间码', 'Turn off code'), () => {
+      room.unlist()
+      reset()
+    })
+    el(
+      'small',
+      t(
+        '知道房间码的人都能加入。关闭房间码不会让队友掉线。',
+        'Anyone with the code can join. Turning it off keeps your team in the game.',
+      ),
+    )
+  }
+  if (initial && invite) joinForm()
+  if (!room.guest && !invite) {
+    if (room.code) showCode(room.code)
+    else if (party.length < 4) codeForm()
+    if (party.length < 4) {
+      const more = el('details')
+      more.id = 'manual'
+      el('summary', t('使用邀请链接', 'Use a link'), more)
+      hostForm()
+      if (initial) joinForm()
+      warn()
+      while (more.nextSibling) more.append(more.nextSibling)
+    }
+  }
+  if (initial && invite) warn()
+  if (room.connected) {
+    const leave = button(
+      'leave',
+      room.guest
+        ? t('离开队伍', 'Leave game')
+        : t('结束联机，继续单人游戏', 'End team play and keep playing alone'),
+      () => {
+        leave.textContent = t('再点一次确认离开', 'Tap again to leave')
+        leave.onclick = exit
+      },
+    )
+  }
+  button(
+    'back',
+    initial
+      ? tr('返回')
+      : room.code && !room.connected
+        ? t('先开始游戏', 'Start playing')
+        : tr('继续游戏'),
+    back,
+  )
+}

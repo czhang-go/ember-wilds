@@ -1,0 +1,78 @@
+import { forms, type Game } from './simulation'
+import { dist, randomStream, tau } from './math'
+
+// Shared by the browser and the headless benchmark. Each run gets an isolated world.
+export function loadScenario(game: Game, count: number) {
+  const { mobs, base, p, bag } = game.read()
+  for (const m of [...mobs]) game.ecs.world.remove(m)
+  p.hp = p.max = base.hp = base.max = 100000
+  bag[0] = bag[1] = bag[2] = 500
+  for (let i = 0; i < 8; i++) {
+    const a = (tau * i) / 8
+    game.plan('塔')
+    game.place({ x: Math.cos(a) * 112, y: Math.sin(a) * 112 })
+  }
+  const random = randomStream(47)
+  for (let i = 0; i < count; i++) {
+    const a = (tau * i) / count,
+      r = 195 + random() * 420
+    game.enemy(Math.cos(a) * r, Math.sin(a) * r, i % 5 === 0 ? '棘兽' : '兽', true)
+  }
+}
+
+// A fresh, opt-in test drive. Use the real recipes and leave the starting inventory intact.
+export function loadTrial(game: Game, key: string | null) {
+  const { p, nodes, mobs, bag, helpers } = game.read()
+  const buy = (name: string) => {
+    const entry = game.recipes().find((item) => item.name === name)!
+    entry.cost.forEach((n, i) => (bag[i] += n))
+    if (!entry.buy()) throw new Error('Trial recipe unavailable: ' + name)
+  }
+  if (key === 'beasts' || key === 'patrol' || key === 'boss') {
+    Object.assign(p, { x: -38, y: -498 })
+    for (const m of [...mobs]) game.ecs.world.remove(m)
+    for (const n of [...nodes]) if (dist(p, n) < 330) game.ecs.world.remove(n)
+    if (key === 'boss') {
+      const king = game.enemy(p.x - 215, p.y + 50, '王', true)
+      king.recovery = 0
+      game.update(1 / 60)
+      return true
+    }
+    if (key === 'patrol') {
+      buy('战斗机器人')
+      buy('战斗机器人')
+      helpers.forEach((b, i) => Object.assign(b, { x: p.x + (i ? -95 : 95), y: p.y }))
+      game.enemy(p.x + 188, p.y + 219)
+      game.enemy(p.x - 190, p.y - 211)
+      game.enemy(p.x + 175, p.y - 122, '鹿')
+      return true
+    }
+    game.enemy(p.x - 207, p.y - 69, '赤鬃犀')
+    game.enemy(p.x, p.y - 140, '岩炉巨像')
+    game.enemy(p.x + 196, p.y - 78, '霜网蛛')
+    game.enemy(p.x - 164, p.y + 150, '潮钳蟹')
+    game.enemy(p.x + 148, p.y + 118, '苔灯蛾')
+    // Start with a wounded spider to demonstrate the interruptible heal.
+    for (const m of mobs) {
+      m.facing = Math.atan2(p.x - m.x, p.y - m.y)
+      if (m.type === '霜网蛛') m.hp -= 22
+    }
+    return true
+  }
+  const mode = ['tank', 'artillery', 'assault', 'amphibious'].indexOf(key ?? '')
+  if (mode < 0) return false
+  const lake = mode === 3
+  Object.assign(p, lake ? { x: 96, y: 536 } : { x: 32, y: 35 })
+  buy('制造坦克')
+  if (mode) buy(forms[mode])
+  game.press('f')
+  buy('采集机器人')
+  buy('战斗机器人')
+  for (const b of helpers) {
+    b.x = p.x + (b.type === '采' ? 48 : -63)
+    b.y = p.y + (b.type === '采' ? -85 : 72)
+  }
+  game.enemy(p.x - (mode === 2 ? 94 : 160), p.y - 89)
+  game.enemy(p.x - 163, p.y - 33)
+  return true
+}

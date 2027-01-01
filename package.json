@@ -1,0 +1,27 @@
+{
+  "name": "ember-wilds",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "stress": "node --import tsx scripts/stress.ts",
+    "typecheck": "tsc --noEmit",
+    "phone": "npm run build && node scripts/phone.mjs"
+  },
+  "dependencies": {
+    "miniplex": "^2.0.0",
+    "peerjs": "^1.5.5",
+    "three": "~0.180.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/three": "~0.180.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.18",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.1"
+  }
+}

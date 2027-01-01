@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  /><link rel="icon" href="data:," /><title>余烬荒野 3D · 双桥林地</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #112a29;
+      color: #fff3cd;
+      font:
+        16px system-ui,
+        'PingFang SC',
+        sans-serif;
+      overflow: hidden;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: crosshair;
+    }
+    dialog {
+      background: #132c30f7;
+      color: inherit;
+      border: 2px solid #bc995c;
+      border-radius: 16px;
+      width: min(680px, 95vw);
+      padding: 24px;
+      box-shadow: 0 16px 90px #0009;
+    }
+    dialog::backdrop {
+      background: #06141c88;
+    }
+    h2 {
+      margin: 0 0 12px;
+    }
+    button {
+      font: inherit;
+      background: #274745;
+      color: inherit;
+      border: 1px solid #638070;
+      border-radius: 8px;
+      padding: 10px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #416653;
+      border-color: #ffda83;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    #items {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 14px 0;
+    }
+    small {
+      display: block;
+      color: #d1dcc4;
+      margin-top: 5px;
+    }
+    p {
+      line-height: 1.75;
+    }
+    #close {
+      float: right;
+    }
+    #msg {
+      color: #ffd076;
+    }
+  </style>
+  <canvas id="hud"></canvas>
+  <div id="controls" hidden></div>
+  <dialog>
+    <button id="close">关闭 ×</button>
+    <button id="language" hidden>English</button>
+    <h2></h2>
+    <div id="info"></div>
+    <div id="items"></div>
+    <div id="msg"></div>
+  </dialog>
+  <script type="module" src="/src/main.ts"></script>
+</html>

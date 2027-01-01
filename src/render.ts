@@ -1,0 +1,1206 @@
+import { dens, ranks, denScale, relics, timeLeft, dropLife } from './hunts'
+import { en, tr } from './i18n'
+import { heroes, skills, swordName } from './heroes'
+import { face } from './heroUI'
+import { magic } from './views/spells'
+import { costs, symbols, shortfall } from './economy'
+import { chest, sites } from './region'
+import { attacks, drone, xpRequired } from './combat'
+import { book, special, webRadius, slamRadius, rushRadius } from './enemies'
+import { mobile, bounds } from './device'
+import { bakeLand } from './views/landscape'
+import { landWidth, landDepth, river, bridges, height, district } from './terrain'
+import { paintRelief } from './relief'
+import { World } from './world'
+import { tau, clamp, dist, nearest, alive, pos, randomStream } from './math'
+import { forms, weaponDelay, towerRange, DAY_SECONDS, type Snapshot } from './simulation'
+import type { Point, Player, Preview } from './ecs'
+
+export const canvas = document.querySelector('canvas')!
+const c = canvas.getContext('2d')!
+const trial = new URLSearchParams(location.search).get('trial')
+const beastTrial = trial === 'beasts',
+  patrolTrial = trial === 'patrol'
+const rand = randomStream(57)
+let W: number, H: number, S: number
+let safe = bounds()
+function resize() {
+  safe = bounds()
+  S = mobile ? 1 : Math.min(innerWidth / 1080, innerHeight / 680, 1.35)
+  W = innerWidth / S
+  H = innerHeight / S
+  const ratio = mobile ? Math.min(2, devicePixelRatio) : devicePixelRatio
+  canvas.width = innerWidth * ratio
+  canvas.height = innerHeight * ratio
+  c.setTransform(S * ratio, 0, 0, S * ratio, 0, 0)
+}
+resize()
+window.onresize = resize
+
+export const mouse = pos(-100, -100)
+export function pointer(e: PointerEvent) {
+  mouse.x = e.clientX / S
+  mouse.y = e.clientY / S
+}
+let buttons: { x: number; y: number; w: number; h: number; k: string }[] = []
+export function buttonAtPointer() {
+  return buttons.find(
+    (b) => mouse.x >= b.x && mouse.x < b.x + b.w && mouse.y >= b.y && mouse.y < b.y + b.h,
+  )?.k
+}
+// Use the same scale for the camera, projected effects and pointer picking.
+const Y = 0.63
+let magnification = 1
+function cameraScale() {
+  if (mobile) return clamp(Math.min(W, H) / 740, 0.47, 0.77)
+  return Math.max(W / 2950, H / 1580) * magnification
+}
+let zoom = cameraScale()
+function changeZoom(factor: number) {
+  magnification = clamp(magnification * factor, 0.94, 2.5)
+  zoom = cameraScale()
+}
+export function zoomForTrial() {
+  if (mobile) return
+  magnification = 2.3
+  zoom = cameraScale()
+}
+window.addEventListener('resize', () => {
+  zoom = cameraScale()
+})
+const vertical = Math.sqrt(1 - Y * Y)
+export const project = (o: Point, p: Point, lift = 0) =>
+  pos(
+    W / 2 + (o.x - p.x) * zoom,
+    H / 2 + ((o.y - p.y) * Y - (height(o.x, o.y) + lift - height(p.x, p.y)) * vertical) * zoom,
+  )
+// Walk the camera ray from the highest possible point to the visible floor.
+export function pick(p: Point, o: Point = mouse) {
+  const x = p.x + (o.x - W / 2) / zoom
+  const y = p.y + ((o.y - H / 2) / zoom - height(p.x, p.y) * vertical) / Y
+  for (let z = 106; z > 0; z -= 1) {
+    const depth = y + (z * vertical) / Y
+    if (height(x, depth) >= z) return pos(x, depth)
+  }
+  return pos(x, y)
+}
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (mobile || document.querySelector('dialog')?.open || e.ctrlKey || e.metaKey) return
+    e.preventDefault()
+    const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1)
+    changeZoom(Math.exp(-pixels * 0.0012))
+  },
+  { passive: false },
+)
+function poly(color: string, ...v: number[]) {
+  c.fillStyle = color
+  c.beginPath()
+  for (let i = 0; i < v.length; i += 2) c.lineTo(v[i], v[i + 1])
+  c.closePath()
+  c.fill()
+}
+function oval(x: number, y: number, w: number, h: number, color: string | CanvasGradient) {
+  c.fillStyle = color
+  c.beginPath()
+  c.ellipse(x, y, w, h, 0, 0, tau)
+  c.fill()
+}
+function rect(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: string | CanvasGradient,
+  r = 0,
+  edge = '',
+) {
+  c.fillStyle = color
+  c.beginPath()
+  c.roundRect(x, y, w, h, r)
+  c.fill()
+  if (edge) {
+    c.strokeStyle = edge
+    c.lineWidth = 1.5
+    c.stroke()
+  }
+}
+function line(x: number, y: number, a: number, b: number, col: string, w = 2) {
+  c.strokeStyle = col
+  c.lineWidth = w
+  c.beginPath()
+  c.moveTo(x, y)
+  c.lineTo(a, b)
+  c.stroke()
+}
+function label(
+  s: string | number,
+  x: number,
+  y: number,
+  n = 15,
+  col = '#fff2cf',
+  align: CanvasTextAlign = 'center',
+  weight = 600,
+) {
+  c.fillStyle = col
+  c.font = weight + ' ' + n + 'px system-ui,"PingFang SC",sans-serif'
+  c.textAlign = align
+  c.textBaseline = 'middle'
+  c.fillText(typeof s === 'string' ? tr(s) : String(s), x, y)
+}
+function textWidth(text: string, size: number) {
+  c.font = '600 ' + size + 'px system-ui,"PingFang SC",sans-serif'
+  return Math.ceil(c.measureText(text).width)
+}
+function at(x: number, y: number, s: number, fn: () => void) {
+  c.save()
+  c.translate(x, y)
+  c.scale(s, s)
+  fn()
+  c.restore()
+}
+function glow(x: number, y: number, r: number, color: string) {
+  let g = c.createRadialGradient(x, y, 1, x, y, r)
+  g.addColorStop(0, color)
+  g.addColorStop(1, 'transparent')
+  oval(x, y, r, r, g)
+}
+function rock(x: number, y: number, s: number) {
+  at(x, y, s, () => {
+    poly('#3e505b', -23, 0, -17, -21, -5, -32, 14, -28, 24, -9, 16, 2, -5, 7)
+    poly('#849899', -23, 0, -17, -21, -5, -32, 2, -14, -5, 7)
+    poly('#cbd4c2', -17, -21, -5, -32, 14, -28, 2, -14)
+    poly('#61777e', 2, -14, 14, -28, 24, -9, -5, 7)
+    poly('#8fe6df', -10, -9, -13, -23, -8, -20, -6, -12)
+    poly('#91e0d2', 6, -7, 12, -24, 16, -19, 12, -10)
+  })
+}
+function flame() {
+  poly('#ed6425', -15, -8, -18, -24, -9, -19, -5, -46, 6, -33, 10, -40, 17, -17, 10, -6, 0, -3)
+  poly('#ffcb46', -11, -12, -5, -31, 1, -22, 7, -30, 10, -13, 4, -5, -5, -5)
+  poly('#fff6a1', -6, -9, 1, -21, 6, -9, 0, -5)
+}
+function machine(o: { mode: number }) {
+  if (o.mode != null) {
+    for (let x of [-29, 12]) rect(x, -31, 18, 34, '#23343e', 5)
+    rect(-27, -37, 54, 27, '#567b75', 7, '#202f35')
+    rect(-24, -38, 45, 9, '#9cb48e', 4)
+    if (o.mode) {
+      rect(-19, -68, 38, 38, ['', '#974135', '#385d96', '#218987'][o.mode], 8)
+      for (let x of [-34, 19]) rect(x, -60, 15, 32, '#dba451', 5)
+    }
+    at(0, o.mode ? -55 : -36, 1, () => {
+      rect(-16, -14, 32, 24, '#344957', 6)
+      rect(-9, -9, 21, 6, '#86fff4')
+      line(9, 1, 39, -9, '#1c303b', 10)
+      line(9, -2, 39, -12, '#97a9a0', 5)
+    })
+  }
+}
+function structure(type: string) {
+  for (let i = -1; i <= 1; i++) {
+    let x = i * 15
+    rect(x - 7, -40, 14, 41, '#855336', 2, '#523526')
+    poly('#d9a262', x - 7, -40, x, -51, x + 7, -40)
+    rect(x - 5, -40, 4, 38, '#ae7744')
+  }
+  rect(-25, -23, 50, 7, '#523722')
+  if (type === '塔') {
+    rect(-24, -65, 48, 24, '#51392b')
+    rect(-29, -47, 58, 7, '#dc9952')
+    poly('#244c5b', -34, -63, 0, -93, 34, -63, 0, -57)
+    poly('#558e90', -34, -63, 0, -93, 0, -57)
+    rect(-6, -59, 12, 10, '#ffca61')
+  }
+}
+function terrain() {
+  const bg = document.createElement('canvas')
+  bg.width = mobile ? 3240 : 4050
+  bg.height = mobile ? 1680 : 2100
+  let g = bg.getContext('2d')!
+  g.translate(bg.width / 2, bg.height / 2)
+  g.scale(bg.width / landWidth, bg.height / landDepth)
+  const depth = bakeLand(g)
+  function dot(x: number, y: number, w: number, h: number, color: string) {
+    g.fillStyle = color
+    g.beginPath()
+    g.ellipse(x, y, w, h, 0, 0, tau)
+    g.fill()
+  }
+  for (let y of bridges) {
+    let x = river(y)
+    g.fillStyle = '#493b2d'
+    g.fillRect(x - 134, y - 67, 268, 139)
+    for (let j = -7; j <= 7; j++) {
+      g.fillStyle = ['#bd8950', '#a97641', '#c8975a'][Math.abs(j) % 3]
+      g.fillRect(x + j * 18 - 8, y - 64, 16, 125)
+      for (let a of [-50, 50]) dot(x + j * 18, y + a, 2.5, 4, '#634532')
+    }
+    for (let a of [-63, 60]) {
+      g.fillStyle = '#68452d'
+      g.fillRect(x - 135, y + a - 8, 270, 9)
+      for (let j = -2; j <= 2; j++) {
+        g.fillRect(x + j * 62 - 7, y + a - 20, 14, 25)
+        dot(x + j * 62, y + a - 20, 8, 8, '#e0ac69')
+      }
+    }
+  }
+  paintRelief(g, rand)
+  return { bg, depth }
+}
+const { bg, depth } = terrain()
+export const atlas = bg
+const view = new World(atlas, Y, depth)
+export function skillPoint({ p, mobs }: Snapshot) {
+  if (p.targeting !== null && heroes[p.hero].skills[p.targeting] === 'frog') {
+    const nearestBody = nearest(
+      mouse,
+      mobs
+        .filter((o) => alive(o) && o.type !== '鹿' && o.type !== '王')
+        .map((o) => ({ ...project(o, p, nameHeight(o.type) * 0.48), o })),
+      24,
+    )
+    if (nearestBody) return nearestBody.o
+  }
+  return pick(p)
+}
+export function overWorkshop() {
+  return view.hitWorkshop((2 * mouse.x) / W - 1, 1 - (2 * mouse.y) / H)
+}
+function bar(x: number, y: number, w: number, h: number, f: number, col: string) {
+  rect(x, y, w, h, '#0b2024', h / 2)
+  if (f > 0) rect(x + 1, y + 1, (w - 2) * clamp(f, 0, 1), h - 2, col, h / 2)
+}
+function nameHeight(type: string) {
+  if (type === '王') return 140
+  if (type === '塔') return 135
+  if (type === '鹿' || type === '战车' || type === '营火') return 88
+  return type === '岩炉巨像' ? 95 : type === '苔灯蛾' ? 82 : 62
+}
+// Project the actual hit boundary onto the slopes as well as the flat ground.
+function quakeWarning(aim: Point, p: Point, progress: number, impact = false) {
+  const { radius, windup } = attacks.王.quake
+  const point = (angle: number, scale: number) =>
+    project(pos(aim.x + radius * scale * Math.cos(angle), aim.y + radius * scale * Math.sin(angle)), p)
+  function disc(scale: number, fill: string, edge: string, width: number) {
+    c.beginPath()
+    for (let i = 0; i < 96; i++) {
+      const a = point((tau * i) / 96, scale)
+      c.lineTo(a.x, a.y)
+    }
+    c.closePath()
+    c.fillStyle = fill
+    c.fill()
+    c.strokeStyle = edge
+    c.lineWidth = width
+    c.stroke()
+  }
+  c.save()
+  c.lineJoin = 'round'
+  if (impact) {
+    c.globalAlpha = 1 - progress
+    disc(1, '#ff7c2673', '#ffde86', 3)
+    disc(Math.sqrt(progress), '#ffe18b44', '#fff6d0', 5)
+  } else {
+    const hot = progress > 0.72
+    disc(1, '#e01c1538', '#6c100ec9', 6)
+    c.strokeStyle = hot ? '#ffdc78' : '#ff5940'
+    c.lineWidth = 3
+    c.stroke()
+    if (progress > 0) disc(progress, '#ff361651', '#ffbe78', 1.5)
+    for (let i = 0; i < 8; i++) {
+      const angle = (i * tau) / 8
+      const a = point(angle - 0.065, 0.97),
+        b = point(angle + 0.065, 0.97),
+        tip = point(angle, 0.83)
+      poly('#ffdf9e', a.x, a.y, b.x, b.y, tip.x, tip.y)
+    }
+    const below = p.y < aim.y - radius * 0.45
+    const anchor = point(below ? tau / 4 : -tau / 4, 1)
+    const x = anchor.x,
+      y = anchor.y + (below ? 18 : -18)
+    const text = tr('裂地震') + ' · ' + (Math.ceil((1 - progress) * windup * 10) / 10).toFixed(1) + 's'
+    const size = mobile ? 11 : 13,
+      width = textWidth(text, size) + 18
+    rect(x - width / 2, y - 11, width, 22, hot ? '#a12014' : '#421716f5', 7, '#ff9663')
+    label(text, x, y, size, '#fff5d1')
+  }
+  c.restore()
+}
+
+function drawWarnings({ mobs, p, time }: Snapshot, active: boolean) {
+  function ring(o: Point, radius: number, color: string, progress: number, web = false) {
+    const a = project(o, p),
+      r = radius * zoom
+    oval(a.x, a.y, r, r * Y, color + '2b')
+    oval(a.x, a.y, r * progress, r * progress * Y, color + '4d')
+    c.strokeStyle = color
+    c.lineWidth = 1.7
+    c.beginPath()
+    c.ellipse(a.x, a.y, r, r * Y, 0, 0, tau)
+    c.stroke()
+    if (web)
+      for (let i = 0; i < 8; i++) {
+        const u = (tau * i) / 8
+        line(a.x, a.y, a.x + r * Math.cos(u), a.y + r * Y * Math.sin(u), color + 'aa', 1)
+      }
+  }
+  for (const m of mobs) {
+    if (m.type === '王') {
+      if (m.cast?.kind === '裂地震') quakeWarning(m.cast.aim, p, 1 - m.cast.remaining / m.cast.duration)
+      else if (m.action && time - m.action.at < 0.38)
+        quakeWarning(m.action, p, (time - m.action.at) / 0.38, true)
+      continue
+    }
+    if (!special(m)) continue
+    const a = project(m, p),
+      color = book[m.type].color,
+      cast = m.cast
+    if (m.action && time - m.action.at < 0.38) {
+      const f = (time - m.action.at) / 0.38,
+        web = m.type === '霜网蛛'
+      c.save()
+      c.globalAlpha = 1 - f
+      ring(m.action, (web ? webRadius : slamRadius) * (1 + 0.32 * f), color, 1, web)
+      c.restore()
+    }
+    if ((!active && (beastTrial || dist(m, p) < 500)) || cast) {
+      const y = a.y - nameHeight(m.type) * denScale(m) * zoom - (m.leader || m.hp < m.max ? 14 : 7)
+      const text = tr(cast?.kind ?? m.type)
+      const width = textWidth(text, mobile ? 11 : 13) + 14
+      rect(a.x - width / 2, y - 10, width, 20, '#0b1c20e8', 6)
+      label(text, a.x, y, mobile ? 11 : 13, color)
+    }
+    if (!cast) continue
+    const { kind, aim, ally } = cast,
+      f = 1 - cast.remaining / cast.duration
+    if (kind === '霜网' || kind === '重砸') {
+      ring(aim, kind === '霜网' ? webRadius : slamRadius, color, f, kind === '霜网')
+    } else if (kind === '冲锋' || kind === '突进') {
+      const b = project(aim, p)
+      const theta = Math.atan2(aim.y - m.y, aim.x - m.x)
+      const dx = -Math.sin(theta) * rushRadius * zoom,
+        dy = Math.cos(theta) * rushRadius * Y * zoom
+      poly('#ff58214a', a.x + dx, a.y + dy, b.x + dx, b.y + dy, b.x - dx, b.y - dy, a.x - dx, a.y - dy)
+      for (const k of [-1, 1]) line(a.x + k * dx, a.y + k * dy, b.x + k * dx, b.y + k * dy, color)
+      const step = kind === '突进' ? 1 : f
+      line(a.x, a.y, a.x + (b.x - a.x) * step, a.y + (b.y - a.y) * step, '#ffdc91', 2.5)
+    } else if (kind === '回春' && ally && alive(ally)) {
+      const from = project(m, p, 46),
+        to = project(ally, p, 30)
+      line(from.x, from.y, to.x, to.y, '#5be92965', 6)
+      line(from.x, from.y, to.x, to.y, color, 1.5)
+      label('+', from.x + (to.x - from.x) * f, from.y + (to.y - from.y) * f, 23, '#efffc6')
+    } else if (kind === '甲壳') {
+      const b = project(m, p, 17)
+      oval(b.x, b.y, 42 * zoom, 34 * zoom, '#5afff543')
+      c.strokeStyle = color
+      c.lineWidth = 1.8
+      c.stroke()
+    } else if (kind === '眩晕') {
+      for (let i = 0; i < 3; i++) {
+        const t = time * 6 + (i * tau) / 3
+        label('✦', a.x + 24 * zoom * Math.cos(t), a.y - zoom * (45 + 7 * Math.sin(t)), 12, '#ffe684')
+      }
+    }
+  }
+  if ((p.slowedUntil ?? 0) > time) ring(p, 30, book.霜网蛛.color, 0, true)
+}
+
+export function draw(
+  state: Snapshot,
+  clock: number,
+  speed: number,
+  active: boolean,
+  preview: Preview | null,
+  tracked = -1,
+) {
+  const { p, base, nodes, mobs, builds, helpers, tank, riding, fx, time, placing } = state
+  const screen = (o: Point) => project(o, p)
+
+  c.clearRect(0, 0, W, H)
+  let origin = screen(base)
+  const info = view.render(
+    W / zoom,
+    H / zoom,
+    p,
+    base,
+    state.workshop,
+    preview,
+    nodes,
+    mobs,
+    builds,
+    helpers,
+    tank,
+    state.party,
+    state.driver,
+    time,
+    clock,
+    state.fallen,
+    state.looted,
+    state.respawns,
+    state.drops,
+  )
+  // Keep the canopy opaque. Only indicate where the ranger is when leaves cross the camera ray.
+  if (
+    !riding &&
+    nodes.some((n) => {
+      if (
+        n.type !== '木' ||
+        n.hp <= 0 ||
+        n.y <= p.y ||
+        Math.abs(n.x - p.x) > 54 * n.size ||
+        n.y - p.y > 290
+      )
+        return false
+      const canopy = project(n, p, 130 * n.size)
+      return Math.abs(canopy.y - H / 2 + 30 * vertical * zoom) < 70 * n.size * zoom
+    })
+  ) {
+    const x = W / 2,
+      y = H / 2 - 44 * zoom
+    poly('#172b28', x - 9, y - 9, x + 9, y - 9, x, y + 3)
+    poly('#ffdc70', x - 6, y - 7, x + 6, y - 7, x, y)
+  }
+  for (let o of [...mobs, ...builds]) {
+    let a = screen(o)
+    if (o.leader && o.den !== undefined) {
+      const d = dens[o.den],
+        rank = ranks[d.tier]
+      const y = a.y - nameHeight(o.type) * denScale(o) * zoom
+      bar(a.x - 28, y, 56, 6, o.hp / o.max, rank.color)
+      if (!o.cast && (active || !special(o)) && (tracked === o.den || dist(o, p) < 400)) {
+        const title = tr(d.name)
+        const w = textWidth(title, 11) + 16
+        rect(a.x - w / 2, y - 22, w, 19, '#0c2125eb', 6)
+        label(title, a.x, y - 12, 11, rank.color)
+      }
+    } else if (o.max && (o.hp < o.max || o.type === '王'))
+      bar(a.x - 25, a.y - nameHeight(o.type) * zoom, 50, 6, o.hp / o.max, '#fa7861')
+  }
+  let shade = c.createRadialGradient(W / 2, H / 2, 110, W / 2, H / 2, Math.max(W, H) * 0.62)
+  shade.addColorStop(0, '#082e3100')
+  shade.addColorStop(1, '#001c2975')
+  rect(0, 0, W, H, shade)
+  let night = Math.max(0, -Math.sin((time / DAY_SECONDS) * tau))
+  rect(0, 0, W, H, 'rgba(10,20,68,' + night * 0.42 + ')')
+  glow(origin.x, origin.y - 18 * zoom, 165 * zoom, '#ffac3738')
+  if (patrolTrial) {
+    const r = drone.radius * zoom
+    c.save()
+    c.setLineDash([5, 6])
+    c.strokeStyle = '#92eeffc4'
+    c.lineWidth = 1.5
+    c.beginPath()
+    c.ellipse(W / 2, H / 2, r, r * Y, 0, 0, tau)
+    c.stroke()
+    c.restore()
+  }
+  for (const b of helpers) {
+    const target = b.scout?.target
+    if (!target || !alive(target)) continue
+    const a = screen(target)
+    const y = a.y - nameHeight(target.type) * zoom - 9 - (target.cast ? 20 : 0)
+    poly('#7cecff', a.x - 5, y - 5, a.x + 5, y - 5, a.x, y + 1)
+  }
+  for (const site of sites) {
+    if (state.looted.has(site.name)) continue
+    const a = project(chest(site), p, 32)
+    if (a.x < 0 || a.x > W || a.y < 0 || a.y > H) continue
+    const y = a.y - 8 + Math.sin(clock * 3) * 2
+    glow(a.x, y, 16, '#ffcc5f8a')
+    label('✦', a.x, y, 16, '#fff0a6')
+  }
+  for (const [id, deadline] of state.respawns.entries()) {
+    const den = dens[id]
+    if (!deadline || dist(den, p) > 460) continue
+    const a = screen(den)
+    const text =
+      deadline > time
+        ? tr(den.name) + ' · ' + timeLeft(deadline, time)
+        : en
+          ? 'Step away to let them return'
+          : '离开营地后刷新'
+    const w = textWidth(text, 12) + 16
+    rect(a.x - w / 2, a.y + 20, w, 22, '#0e242ad9', 7)
+    label(text, a.x, a.y + 31, 12, '#c8d5d5')
+  }
+  if (tracked >= 0) {
+    const d = dens[tracked],
+      a = screen(d),
+      length = dist(d, p)
+    const dx = a.x - W / 2,
+      dy = a.y - H / 2
+    const rx = mobile ? Math.max(78, W / 2 - 85) : W * 0.35
+    const ry = mobile ? Math.max(60, H / 2 - (H > W ? 270 : 118)) : H * 0.26
+    const k = Math.hypot(dx / rx, dy / ry)
+    if (k > 1 && length > 210) {
+      const text = tr(d.name) + ' ' + Math.round(length / 10) + 'm'
+      const tone = ranks[d.tier].color
+      const w = textWidth(text, 12) + 34
+      const portrait = mobile && H > W
+      const x = portrait ? safe.left + 8 + w / 2 : W / 2 + dx / k
+      const y = portrait ? safe.top + 111 + (tank ? 49 : 0) : H / 2 + dy / k
+      rect(x - w / 2, y - 12, w, 24, '#0b2229ed', 8, tone)
+      at(x - w / 2 + 13, y, 1, () => {
+        c.rotate(Math.atan2(dy, dx))
+        poly(tone, 7, 0, -5, -5, -3, 0, -5, 5)
+      })
+      label(text, x + 8, y, 12, tone)
+    }
+  }
+  drawWarnings(state, active)
+  magic(c, state, screen, zoom, Y, p.targeting === null ? p : skillPoint(state))
+  for (const actor of state.party) {
+    if (actor !== p) {
+      const a = screen(actor)
+      const x = Math.max(33, Math.min(W - 33, a.x)),
+        y = Math.max(33, Math.min(H - 40, a.y - 85 * zoom))
+      const tone = ['', '#82f7dc', '#72e5ff', '#ffadf9', '#b9ff82'][actor.seat]
+      bar(x - 19, y, 38, 5, actor.hp / actor.max, tone)
+      const far = x !== a.x || a.y < 0 || a.y > H
+      label(
+        'P' + actor.seat + (far ? ' · ' + Math.round(dist(actor, p) / 10) + 'm' : ''),
+        x,
+        y - 10,
+        12,
+        tone,
+      )
+      if (actor.fields.length || actor.fireballs.length)
+        magic(
+          c,
+          { ...state, p: { ...actor, targeting: null }, mobs: [], helpers: [] },
+          screen,
+          zoom,
+          Y,
+          actor,
+        )
+    }
+    for (let b of actor.bolts) {
+      let a = screen(b)
+      at(a.x, a.y - (b.z - height(b.x, b.y)) * vertical * zoom, zoom, () => {
+        c.rotate(Math.atan2((b.target.y - b.y) * Y, b.target.x - b.x))
+        if (actor.hero === 'mage' || b.star) {
+          const tone = b.star ? '#fff385' : '#7bdefe'
+          for (let i = 5; i >= 0; i--) glow(-i * 6, Math.sin(clock * 27 - i) * 3, 15 - i * 2, tone)
+          oval(0, 0, 6, 5, '#fff')
+          return
+        }
+        line(-19, 0, 0, 0, '#743c21', 4)
+        line(-19, -1, 0, -1, '#ffc967', 2)
+        poly('#fffdda', 7, 0, -3, -4, -3, 4)
+      })
+    }
+  }
+  const colors = { player: '#ffdf8e', enemy: '#ff8875', drone: '#71eaff', ally: '#d6fdc4' }
+  for (let f of fx) {
+    let a = screen(f)
+    if ('amount' in f) {
+      if (a.x < 0 || a.x > W || a.y < 0 || a.y > H + 130) continue
+      const x = a.x + (f.source === 'drone' ? 16 : f.source === 'enemy' ? -14 : 0)
+      const y = a.y - nameHeight(f.subject) * zoom - 12 - (0.68 - f.life) * 44
+      c.save()
+      c.globalAlpha = Math.min(1, f.life * 5)
+      c.shadowColor = '#091817'
+      c.shadowBlur = 3
+      c.shadowOffsetY = 1
+      const size = (mobile ? 13 : 16) + (f.source === 'drone' ? -2 : 0)
+      const amount = '−' + f.amount + (f.hits > 1 ? '×' + f.hits : '')
+      label(amount, x + 1, y + 1, size, '#162121')
+      label(amount, x, y, size, colors[f.source])
+      c.restore()
+      continue
+    }
+    if (f.spark) {
+      at(a.x, a.y - 23 * zoom, zoom, () => {
+        let k = 1 - f.life / 0.18
+        c.globalAlpha = 1 - k
+        for (let i = 0; i < 8; i++) {
+          c.rotate(tau / 8)
+          line(k * 28, 0, 12 + k * 30, 0, i % 2 ? '#fffacf' : '#ff9e37', 3)
+        }
+      })
+      continue
+    }
+    let b = screen(f.end)
+    if (f.tower) {
+      const start = a.y - 86 * vertical * zoom
+      const dx = b.x - a.x,
+        dy = b.y - 20 * zoom - start
+      const u = clamp(1 - f.life / 0.14, 0, 1)
+      at(a.x + dx * u, start + dy * u, zoom, () => {
+        c.rotate(Math.atan2(dy, dx))
+        line(-30, 0, 0, 0, '#fff0a4', 2.8)
+        poly('#fffbe6', 6, 0, -4, -4, -4, 4)
+      })
+    } else line(a.x, a.y - 22 * zoom, b.x, b.y - 20 * zoom, f.color, 3 * zoom)
+  }
+  for (let o of mobs.filter((o) => o.raid)) {
+    let a = screen(o),
+      x = clamp(a.x, mobile ? safe.left + 16 : 28, mobile ? safe.right - 16 : W - 28),
+      y = clamp(a.y, mobile ? safe.top + 92 : 118, mobile ? safe.bottom - 94 : H - 120)
+    if (a.x !== x || a.y !== y)
+      at(x, y, 1, () => {
+        c.rotate(Math.atan2(a.y - y, a.x - x))
+        poly('#ff6853', 12, 0, -8, -9, -4, 0, -8, 9)
+      })
+  }
+  for (const drop of state.drops) {
+    const a = screen(drop)
+    const gem = drop.item === 'gem',
+      ore = drop.item === 'ore'
+    const hue = gem ? '#e3acff' : ore ? '#93f7ff' : '#ffda71'
+    const text =
+      (drop.item === 'gem' || drop.item === 'ore'
+        ? tr(gem ? '星晶' : '矿石') + ' ×' + drop.amount
+        : tr(relics[drop.item].name)) +
+      ' · ' +
+      Math.ceil(dropLife + drop.born - time) +
+      's'
+    const w = textWidth(text, 12) + 20
+    const lift = Math.max(45, 88 * zoom)
+    glow(a.x, a.y - 15 * zoom, 29, hue + '90')
+    const beam = c.createLinearGradient(0, a.y, 0, a.y - lift)
+    beam.addColorStop(0, hue + 'aa')
+    beam.addColorStop(1, hue + '00')
+    rect(a.x - 4, a.y - lift, 8, lift, beam)
+    const lx = clamp(a.x, w / 2 + 4, W - w / 2 - 4)
+    rect(lx - w / 2, a.y - lift - 19, w, 21, '#182127ed', 7, hue)
+    label(text, lx, a.y - lift - 9, 12, hue)
+  }
+  const shop = screen(state.workshop)
+  const canOpen =
+    !mobile &&
+    !placing &&
+    !buttonAtPointer() &&
+    Math.abs(mouse.x - shop.x) < 95 * zoom &&
+    Math.abs(mouse.y - shop.y + 45 * zoom) < 95 * zoom &&
+    overWorkshop()
+  canvas.style.cursor = canOpen ? 'pointer' : ''
+  if (canOpen) {
+    panel(shop.x - 53, shop.y - 117 * zoom - 29, 106, 27, 8)
+    label('工坊  ·  B', shop.x, shop.y - 117 * zoom - 16, 14, gold)
+  }
+  if (preview) {
+    const centre = preview,
+      cursor = screen(centre),
+      validPlacement = preview.valid,
+      range = placing === '塔' ? towerRange(centre) : 0
+    const color = validPlacement ? '#8dffbc' : '#ff867b'
+    c.save()
+    c.strokeStyle = color
+    c.lineWidth = 1.8
+    c.beginPath()
+    c.ellipse(cursor.x, cursor.y, 32 * zoom, 32 * Y * zoom, 0, 0, tau)
+    c.stroke()
+    if (range) {
+      c.setLineDash([6, 5])
+      c.globalAlpha = 0.72
+      c.beginPath()
+      for (let i = 0; i <= 128; i++) {
+        const angle = (tau * i) / 128
+        const a = screen(pos(centre.x + range * Math.cos(angle), centre.y + range * Math.sin(angle)))
+        c.lineTo(a.x, a.y)
+      }
+      c.stroke()
+    }
+    c.restore()
+    const hint = !preview.affordable
+      ? (en ? 'Need ' : '缺 ') + shortfall(costs[preview.type], state.bag, en)
+      : !validPlacement
+        ? '不可建造'
+        : range
+          ? range === 360
+            ? '高地射程 360'
+            : '射程 280'
+          : '木墙'
+    const w = Math.max(106, textWidth(tr(hint), 13) + 16)
+    panel(cursor.x - w / 2, cursor.y + 25 * zoom, w, 25, 7)
+    label(hint, cursor.x, cursor.y + 25 * zoom + 12, 13, color)
+  }
+  if (mobile) phoneHUD(state, speed, active)
+  else hud(state, speed, active)
+  return info
+}
+const gold = '#ffd47a',
+  cream = '#fff0cc',
+  mint = '#a8e1c9'
+function panel(x: number, y: number, w: number, h: number, r = 12, edge = '#839476') {
+  rect(x, y + 4, w, h, '#081d2555', r)
+  rect(x, y, w, h, '#11272bf2', r, edge)
+}
+function icon(type: string, x: number, y: number, p: Player, riding: boolean, s = 1, mode = 0) {
+  at(x, y, s, () => {
+    if (type === '木') {
+      for (let i of [-6, 5]) {
+        line(-9, i + 4, 10, i - 4, '#904e28', 11)
+        line(-9, i + 1, 10, i - 7, '#df9552', 3)
+        oval(-9, i + 4, 5, 6, '#ffd18a')
+        oval(-9, i + 4, 2, 3, '#af6633')
+      }
+    }
+    if (type === '矿') rock(0, 11, 0.64)
+    if (type === '晶') {
+      poly('#633a92', 0, -15, 11, -3, 0, 14, -11, -3)
+      poly('#d385ff', 0, -14, 9, -3, 0, 10, -9, -3)
+      poly('#f9ddff', 0, -14, 0, -4, -9, -3)
+      poly('#9d55ed', 9, -3, 0, 10, 0, -4)
+    }
+    if (type === '金') {
+      oval(0, 0, 12, 12, '#d98a2a')
+      oval(0, -2, 11, 11, '#ffdf69')
+      oval(0, -2, 8, 8, '#ecaa30')
+      rect(-2, -7, 4, 10, '#fff3a9')
+    }
+    if (type === '肉') {
+      line(-10, 10, 7, -6, cream, 6)
+      oval(3, -3, 12, 10, '#a34335')
+      oval(3, -6, 11, 8, '#f07c54')
+      oval(6, -8, 4, 3, '#ffcea6')
+    }
+    if (type === '射' && riding && mode !== 2) {
+      for (const offset of mode === 1 ? [-6, 6] : [0])
+        at(offset, offset, 1, () => {
+          line(-12, 10, 12, -13, '#738e92', 10)
+          line(-10, 6, 12, -15, '#d1d7c6', 4)
+          line(6, -7, 13, -14, mode === 3 ? mint : gold, 9)
+          oval(-10, 11, 9, 7, '#465e60')
+        })
+      return
+    }
+    if (type === '射' && p.bow && !riding && p.hero === 'mage') {
+      line(-13, 13, 9, -9, '#bc9adc', 4)
+      poly('#9defff', 1, -11, 12, -16, 16, -4, 5, -3)
+      glow(10, -9, 12, '#70dcff')
+      return
+    }
+    if (type === '射' && p.bow && !riding) {
+      line(-12, 10, 12, -12, '#eaa957', 5)
+      line(-9, -12, 11, -10, cream, 3)
+      line(11, -10, 13, 11, cream, 3)
+      return
+    }
+    if (type === '射') {
+      line(-12, 13, 12, -14, '#eee8cf', 5)
+      poly('#ffe396', 15, -18, 12, -5, 3, -13)
+      line(-13, 1, 0, 13, '#d58938', 5)
+    }
+    if (type === '采') {
+      line(-12, 14, 7, -10, '#cd8340', 6)
+      poly('#a8d7d4', -15, -12, -3, -17, 9, -14, 16, -5, 17, 6, 8, -5, -3, -11)
+    }
+    if (type === '工') {
+      line(-10, 13, 6, -10, '#e0a559', 6)
+      c.rotate(0.55)
+      rect(-13, -17, 27, 14, '#a7c1c1', 2)
+      rect(-8, -18, 7, 16, '#496774')
+    }
+    if (type === '塔' || type === '墙') at(0, 16, type === '塔' ? 0.39 : 0.65, () => structure(type))
+    if (type === '车') at(-2, mode ? 16 : 11, mode ? 0.4 : 0.5, () => machine({ mode }))
+  })
+}
+function locationName(p: Point) {
+  return tr(sites.find((site) => dist(p, site) < 150)?.name ?? district(p.x, p.y))
+}
+
+function hud(state: Snapshot, speed: number, active: boolean) {
+  const { p, base, nodes, bag, mobs, egg, won, round, tank, riding, ttl, placing } = state
+  const notice = en ? state.noticeEn : state.notice
+  const { day, bossTimer, raidTimer, keys } = state
+  const screen = (o: Point) => project(o, p)
+  buttons = []
+  function button(x: number, y: number, w: number, h: number, k: string) {
+    buttons.push({ x, y, w, h, k })
+    return mouse.x > x && mouse.x < x + w && mouse.y > y && mouse.y < y + h
+  }
+  panel(22, 20, 255, 86)
+  oval(66, 63, 31, 31, '#456251')
+  at(66, 63, 1, () => face(c, p.hero))
+  button(22, 20, 255, 86, 'v')
+  label(
+    (state.party.length > 1 ? 'P' + p.seat + ' · ' : '') + tr(heroes[p.hero].name),
+    110,
+    43,
+    18,
+    cream,
+    'left',
+  )
+  label('Lv. ' + p.lv, 255, 43, 15, gold, 'right')
+  bar(109, 60, 146, 12, p.hp / p.max, '#f07659')
+  bar(109, 80, 146, 6, p.xp / xpRequired(p.lv), '#72ddbc')
+  label(p.hp + ' / ' + p.max, 182, 66, 11, '#fff')
+  panel(W / 2 - 128, 20, 256, 73)
+  let sun = W / 2 - 88
+  for (let i = 0; i < 8; i++)
+    at(sun, 54, 1, () => {
+      c.rotate((i * tau) / 8)
+      line(15, 0, 20, 0, gold, 3)
+    })
+  oval(sun, 54, 11, 11, gold)
+  label(en ? 'Day ' + day + ' / 30' : '第 ' + day + ' 天  /  30', W / 2 + 19, 43, 19, gold)
+  label(
+    won
+      ? '荒野探索'
+      : trial === 'boss'
+        ? en
+          ? 'Boss Practice'
+          : '首领试战'
+        : round === 4
+          ? '首领来袭'
+          : (en ? 'Boss in ' : '首领倒计时  ') + bossTimer,
+    W / 2 + 19,
+    71,
+    14,
+    mint,
+  )
+  panel(W - 398, 20, 316, 53)
+  symbols.forEach((v, i) => {
+    icon(v, W - 380 + i * 62, 47, p, riding, 0.86)
+    label(bag[i], W - 364 + i * 62, 47, bag[i] > 999 ? 12 : 16, cream, 'left')
+  })
+  let hot = button(W - 72, 20, 51, 53, 'h')
+  panel(W - 72, 20, 51, 53, 12, hot ? gold : '#839476')
+  if (state.party.length > 1) label(state.party.length + '/4', W - 46, 46, 15, mint)
+  else {
+    rect(W - 54, 38, 5, 18, cream, 1)
+    rect(W - 44, 38, 5, 18, cream, 1)
+  }
+  panel(22, 118, 216, 65)
+  at(47, 161, 0.68, flame)
+  label('营火', 70, 139, 15, cream, 'left')
+  label(base.hp + ' / ' + base.max, 220, 139, base.max > 9999 ? 11 : 13, gold, 'right')
+  bar(70, 155, 150, 9, base.hp / base.max, '#ffc35a')
+  if (tank) {
+    panel(22, 195, 216, riding ? 86 : 62)
+    const critical = tank.hp < tank.max * 0.35
+    const accent = critical ? '#ff896d' : mint
+    label(
+      tr(forms[tank.mode]) +
+        (riding ? '' : state.driver ? ' · P' + state.driver.seat : en ? ' · Parked' : ' · 停放'),
+      36,
+      214,
+      en ? 12 : 15,
+      cream,
+      'left',
+    )
+    label(tank.hp + ' / ' + tank.max, 224, 214, 13, accent, 'right')
+    bar(36, 232, 188, 9, tank.hp / tank.max, accent)
+    if (riding) {
+      const ready = clamp(1 - p.cd / weaponDelay[tank.mode], 0, 1)
+      label(['主炮', '双炮', '双刃', '脉冲炮'][tank.mode], 36, 261, 13, gold, 'left')
+      bar(92, 257, 132, 8, ready, gold)
+    }
+  }
+  if (tank && !riding && dist(tank, p) > 160) {
+    let a = screen(tank)
+    at(255, 219, 1, () => {
+      c.rotate(Math.atan2(a.y - H / 2, a.x - W / 2))
+      poly(gold, 11, 0, -8, -8, -4, 0, -8, 8)
+    })
+  }
+  let raiders = mobs.filter((o) => o.raid).length
+  button(W - 246, 86, 224, 80, 'm')
+  panel(W - 246, 86, 224, 80)
+  label(
+    '◆  ' + locationName(p) + (en ? ' · M Map' : '   ·   M 地图'),
+    W - 228,
+    110,
+    en ? 14 : 16,
+    gold,
+    'left',
+  )
+  label(
+    egg
+      ? '按 B 孵化神秘蛋'
+      : won
+        ? '首领已击败 · 自由探索'
+        : raiders
+          ? en
+            ? 'Enemies left · ' + raiders
+            : '来袭敌人剩余 ' + raiders + ' 只'
+          : en
+            ? `Wave ${round + 1} in ${raidTimer}`
+            : '第 ' + (round + 1) + ' 关  ·  ' + raidTimer + ' 后遭袭',
+    W - 228,
+    141,
+    14,
+    cream,
+    'left',
+  )
+  if (dist(p, base) > 330) {
+    let a = screen(base)
+    at(W / 2, 124, 1, () => {
+      panel(-72, -16, 144, 32)
+      label(tr('营地') + ' ' + Math.round(dist(p, base) / 10) + ' m', 12, 1, 14)
+      c.translate(-51, 0)
+      c.rotate(Math.atan2(a.y - H / 2, a.x - W / 2))
+      poly(gold, 10, 0, -6, -7, -3, 0, -6, 7)
+    })
+  }
+  let x = W / 2 - 306,
+    y = H - 100
+  if (!riding) {
+    panel(x + 618, y + 14, 98, 56)
+    button(x + 618, y + 14, 98, 56, 'r')
+    label(
+      (en ? 'R · ' : 'R 换') + tr(p.bow ? swordName(p.hero) : heroes[p.hero].weapon),
+      x + 667,
+      y + 42,
+      en ? 13 : 15,
+      gold,
+    )
+  }
+  panel(x, y, 612, 84, 16)
+  ;[
+    [
+      '射',
+      riding ? (tank?.mode === 2 ? '横扫' : '开火') : p.bow ? heroes[p.hero].weapon : '挥剑',
+      '空格',
+      ' ',
+    ],
+    ['采', '采集', 'E', 'e'],
+    ['塔', '箭塔', '1', '1'],
+    ['墙', '木墙', '2', '2'],
+    ['肉', '吃肉', 'Q', 'q'],
+    ['车', riding ? '下车' : '驾驶', 'F', 'f'],
+    ['工', '工坊', 'B', 'b'],
+  ].forEach(([v, t, key, k], i) => {
+    let a = x + 9 + i * 85,
+      hover = button(a, y + 7, 80, 70, k),
+      on = hover || keys[k] || placing === v || (!placing && i === 0)
+    rect(a, y + 7, 80, 70, on ? '#50563a' : '#233b3c', 9, on ? gold : '#435957')
+    icon(v, a + 32, y + 32, p, riding, 1, tank?.mode)
+    label(key, a + 73, y + (en && i === 0 ? 16 : 20), en && i === 0 ? 10 : 12, gold, 'right')
+    label(t, a + 40, y + 62, en ? 13 : 14)
+  })
+  let boss = mobs.find((o) => o.type === '王')
+  if (boss) {
+    panel(W / 2 - 148, 152, 296, 45)
+    label('裂角兽王', W / 2, 167, 15, gold)
+    bar(W / 2 - 135, 181, 270, 8, boss.hp / boss.max, '#f15e50')
+  }
+  let near = p.work?.target || nearest(p, nodes.filter(alive), 116)
+  let tip =
+    !active && trial === 'boss'
+      ? en
+        ? 'Use WASD to run out of the red circle'
+        : '按 WASD 开始试战，红圈填满前跑出圈外'
+      : !active && patrolTrial
+        ? '巡逻试战　·　按 R 换弩开始　·　蓝圈为机器人巡逻范围'
+        : !active && beastTrial
+          ? '荒野试战　·　横移躲开冲锋，按 R 换弩打断治疗'
+          : !active && riding
+            ? tank?.mode === 3
+              ? 'D 向右入水　·　空格攻击　·　靠岸后按 F 下车'
+              : 'WASD 驾驶　·　空格攻击　·　F 下车　·　滚轮缩放'
+            : ttl > 0
+              ? notice
+              : placing
+                ? en
+                  ? 'Click to build a ' + tr(placing) + '. Right-click to stop.'
+                  : '点击空地建造' + placing + ' · 右键取消'
+                : !active
+                  ? 'WASD 移动　·　空格挥剑　·　R 切换连弩　·　长按 E 采集'
+                  : near && !riding
+                    ? (p.work ? '' : en ? 'Hold E · ' : '长按 E ') +
+                      tr(near.type === '木' ? '伐木' : near.crystal ? '开采星晶' : '采矿') +
+                      '　' +
+                      (3 - near.hp) +
+                      '/3'
+                    : tank && dist(p, tank) < 95 && !riding
+                      ? (en ? 'F · Drive ' : '按 F 驾驶') + tr(forms[tank.mode])
+                      : ''
+  if (p.targeting !== null)
+    tip =
+      ttl > 0
+        ? notice
+        : tr(skills[heroes[p.hero].skills[p.targeting]].name) +
+          (en ? ' · Click to aim · Right-click to stop' : ' · 左键选定目标 · 右键取消')
+  if (tip) {
+    const w = textWidth(tr(tip), 15) + 36
+    rect(W / 2 - w / 2, y - 54, w, 37, '#102528e8', 18)
+    label(tip, W / 2, y - 35, 15, gold)
+  }
+  label('余 烬 荒 野  3D', 26, H - 48, 19, cream, 'left')
+  label(
+    (en ? 'V Hero   H Help   P Stats  ×' : 'V 主角  H 帮助  P 性能  ×') + speed,
+    26,
+    H - 24,
+    en ? 12 : 13,
+    cream,
+    'left',
+  )
+}
+
+function phoneHUD(state: Snapshot, speed: number, active: boolean) {
+  const {
+    p,
+    base,
+    tank,
+    riding,
+    bag,
+    mobs,
+    round,
+    raidTimer,
+    bossTimer,
+    day,
+    won,
+    ttl,
+    notice,
+    placing,
+    egg,
+  } = state
+  const x = safe.left + 8,
+    y = safe.top + 7,
+    width = safe.right - safe.left - 16,
+    mid = x + width / 2
+  const compact = width < 632,
+    slim = width < 350
+  const stats = slim ? 116 : 139
+  const calendar = compact ? Math.min(127, width - stats - 104) : 125
+  const dayX = x + stats + 5,
+    dayMid = dayX + calendar / 2
+  const raiders = mobs.filter((m) => m.raid).length
+  panel(x, y, stats, 51, 12)
+  if (!slim) at(x + 22, y + 26, 0.59, () => face(c, p.hero))
+  const tx = x + (slim ? 7 : 43),
+    tw = stats - (tx - x) - 8
+  label(
+    (state.party.length > 1 ? 'P' + p.seat + ' ' : '') + 'Lv.' + p.lv,
+    tx,
+    y + 11,
+    state.party.length > 1 ? 9 : 11,
+    gold,
+    'left',
+  )
+  label(p.hp + '/' + p.max, x + stats - 8, y + 11, 11, cream, 'right')
+  bar(tx, y + 20, tw, 7, p.hp / p.max, '#ed7955')
+  bar(tx, y + 28, tw, 4, p.xp / xpRequired(p.lv), '#75e5bd')
+  label(en ? 'Fire' : '营火', tx, y + 41, 10, cream, 'left')
+  bar(tx + 26, y + 38, tw - 26, 7, base.hp / base.max, '#ffbb51')
+  panel(dayX, y, calendar, 51, 12)
+  label(
+    (en ? 'Day ' + day : '第 ' + day + ' 天') + (speed > 1 ? ' ×' + speed : ''),
+    dayMid,
+    y + 11,
+    12,
+    gold,
+  )
+  label(
+    won
+      ? '荒野探索'
+      : trial === 'boss'
+        ? en
+          ? 'Boss Practice'
+          : '首领试战'
+        : round === 4
+          ? '首领来袭'
+          : (en ? 'Boss ' : '首领 ') + bossTimer,
+    dayMid,
+    y + 26,
+    slim ? 10 : 11,
+    mint,
+  )
+  label(
+    egg
+      ? '工坊孵蛋'
+      : raiders
+        ? en
+          ? 'Enemies ' + raiders
+          : '来袭 ' + raiders + ' 只'
+        : won || round === 4
+          ? locationName(p)
+          : (en ? 'Wave ' : '兽群 ') + raidTimer,
+    dayMid,
+    y + 40,
+    10,
+    cream,
+  )
+  const rx = compact ? x : dayX + calendar + 5,
+    ry = compact ? y + 56 : y
+  const rw = compact ? Math.min(width, 280) : Math.min(275, safe.right - 109 - rx)
+  panel(rx, ry, rw, compact ? 30 : 44, 10)
+  for (const [i, type] of symbols.entries()) {
+    const px = rx + (rw / symbols.length) * i,
+      py = ry + (compact ? 15 : 22)
+    icon(type, px + 13, py, p, riding, 0.63)
+    label(bag[i], px + 23, py, bag[i] > 999 ? 10 : 12, cream, 'left')
+  }
+  const metaY = y + (compact ? 91 : 56)
+  if (tank) {
+    panel(x, metaY, stats, riding ? 42 : 32, 9)
+    label(forms[tank.mode], x + 7, metaY + 11, slim && en ? 10 : 11, gold, 'left')
+    label(tank.hp + '/' + tank.max, x + stats - 7, metaY + 11, 11, cream, 'right')
+    bar(
+      x + 7,
+      metaY + 21,
+      stats - 14,
+      6,
+      tank.hp / tank.max,
+      tank.hp < tank.max * 0.35 ? '#f97762' : mint,
+    )
+    if (riding) bar(x + 7, metaY + 30, stats - 14, 6, 1 - p.cd / weaponDelay[tank.mode], gold)
+  }
+  if (dist(p, base) > 330) {
+    const a = project(base, p),
+      bx = safe.right - 106
+    panel(bx, metaY, 98, 26, 9)
+    at(bx + 14, metaY + 13, 1, () => {
+      c.rotate(Math.atan2(a.y - H / 2, a.x - W / 2))
+      poly(gold, 8, 0, -6, -6, -3, 0, -6, 6)
+    })
+    label(tr('营地') + ' ' + Math.round(dist(p, base) / 10) + 'm', bx + 58, metaY + 13, 11, cream)
+  }
+  const boss = mobs.find((o) => o.type === '王')
+  if (boss) {
+    const by = metaY + (compact && tank ? 49 : 0)
+    panel(mid - 79, by, 158, 30, 9)
+    label('裂角兽王', mid, by + 10, 11, gold)
+    bar(mid - 69, by + 19, 138, 6, boss.hp / boss.max, '#ff784b')
+  }
+  const note = en ? state.noticeEn : notice.replace('按 B', '打开工坊').replace('按 F', '点驾驶')
+  let hint =
+    !active && trial === 'boss'
+      ? en
+        ? 'Drag to run out of the red circle'
+        : '拖动摇杆，红圈填满前跑出去'
+      : !active && patrolTrial
+        ? '点换弩开始 · 蓝圈内巡逻'
+        : !active && beastTrial
+          ? '荒野试战 · 躲冲锋 · 换弩打灯蛾'
+          : placing
+            ? shortfall(costs[placing], bag)
+              ? (en ? 'Need ' : '还缺 ') + shortfall(costs[placing], bag, en)
+              : '拖动定位 · 点建造确认'
+            : p.work
+              ? tr(p.work.target.type === '木' ? '伐木' : p.work.target.crystal ? '开采星晶' : '采矿') +
+                '  ' +
+                (3 - p.work.target.hp) +
+                (en ? '/3 · Move to stop' : '/3 · 移动停止')
+              : !active
+                ? riding
+                  ? '左手驾驶 · 右手攻击'
+                  : '左手移动 · 长按攻击 · 点按采集'
+                : ttl > 0
+                  ? note
+                  : ''
+  if (p.targeting !== null)
+    hint =
+      ttl > 0
+        ? note
+        : tr(skills[heroes[p.hero].skills[p.targeting]].name) +
+          (en ? ' · Tap a spot or tap the skill to stop' : ' · 点选目标 · 再点技能取消')
+  if (hint) {
+    const top =
+      safe.bottom -
+      (H >= W ? 295 : H >= 650 ? 174 : 142) +
+      (!active && trial === 'boss' && W > H && H < 410 ? 6 : 0)
+    const maxWidth = compact ? width : width - 322
+    hint = tr(hint)
+    const size = clamp(((maxWidth - 20) * 13) / textWidth(hint, 13), 10, 13)
+    const w = Math.min(maxWidth, textWidth(hint, size) + 20)
+    rect(mid - w / 2, top - 13, w, 26, '#10292ceb', 13)
+    label(hint, mid, top, size, gold)
+  }
+}

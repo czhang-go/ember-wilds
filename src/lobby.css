@@ -1,0 +1,146 @@
+#friends {
+  width: 100%;
+  margin-top: 8px;
+  font-weight: 700;
+  color: #98eddc;
+  border-color: #579b93;
+}
+dialog[data-page='lobby'] {
+  width: min(550px, 95vw);
+  max-height: 92dvh;
+  overflow: auto;
+  background: radial-gradient(ellipse at 50% -50%, #34595b, #102729 73%);
+}
+dialog[data-page='lobby'] #items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  clear: both;
+}
+dialog[data-page='lobby'] :is(label, small) {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #cde1d7;
+}
+dialog[data-page='lobby'] #info b {
+  color: #ffd67f;
+}
+#items :is(textarea, select) {
+  width: 100%;
+  display: block;
+  border: 1px solid #7eb5a5;
+  border-radius: 8px;
+  background: #0c1c21;
+  color: #ffebbd;
+  font: 16px system-ui;
+  padding: 8px;
+  margin-top: 5px;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+  touch-action: auto;
+}
+#items textarea {
+  resize: vertical;
+  word-break: break-all;
+  font-family: monospace;
+}
+#online {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  accent-color: #6fd7c4;
+  margin-right: 8px;
+}
+#items :is(#invite, #join, #copy, #accept) {
+  background: #f5cb7d;
+  color: #132728;
+  font-weight: bold;
+}
+#items #leave {
+  color: #ffbf9e;
+}
+#items #back {
+  background: transparent;
+}
+.join-code-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+#items :is(#make-code, #join-code) {
+  background: #f5cb7d;
+  color: #132728;
+  font-weight: bold;
+}
+#items #join-code {
+  background: #86e2cd;
+}
+#room-input {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+  background: #0b2023;
+  border: 1px solid #7eb5a5;
+  border-radius: 8px;
+  color: #ffdb8d;
+  font:
+    bold 23px ui-monospace,
+    monospace;
+  letter-spacing: 0.22em;
+  padding: 8px 4px;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: auto;
+}
+#room-input::placeholder {
+  font: 16px system-ui;
+  letter-spacing: 0;
+  color: #b7d6d1;
+}
+#room-input:focus {
+  outline: 2px solid #ffcf7a;
+}
+#manual {
+  border-top: 1px solid #487270;
+  padding: 8px 0;
+}
+#manual summary {
+  cursor: pointer;
+  color: #a5eadd;
+  padding: 6px 0;
+  font-weight: 600;
+}
+#manual :is(button, label) {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}
+.code-card {
+  padding: 12px 16px 16px;
+  border: 1px solid #628d81;
+  border-radius: 14px;
+  background: linear-gradient(#254e4b, #152f34);
+  text-align: center;
+}
+#room-code {
+  display: block;
+  color: #ffdb8d;
+  font:
+    bold 44px/1.4 ui-monospace,
+    monospace;
+  letter-spacing: 0.18em;
+  text-indent: 0.18em;
+  user-select: all;
+  -webkit-user-select: all;
+  -webkit-touch-callout: default;
+}
+#items #copy-code {
+  padding: 8px 16px;
+  margin-top: 12px;
+  color: #a8ffed;
+  font-weight: bold;
+}
+#items #stop-code {
+  background: transparent;
+}
