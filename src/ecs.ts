@@ -1,3 +1,4 @@
+import type { Forged } from './weapons'
 import type { Boss, Barrage } from './bosses'
 import type { Relic } from './hunts'
 import type { Hero, Field, Fireball } from './heroes'
@@ -82,6 +83,9 @@ export type Tank = With<Entity, 'mode' | 'hp' | 'max'> & {
 export type Building = With<Entity, 'building' | 'hp' | 'max'>
 export type Player = Entity &
   Health & {
+    arsenal: Forged[]
+    meleeWeapon: 'blade' | 'spear' | 'axe'
+    rangedWeapon: 'shot' | 'triple'
     relics: Relic[]
     seat: number
     hero: Hero
@@ -109,7 +113,14 @@ export type Player = Entity &
     queue: number
     bow: boolean
     clicked: boolean
-    bolts: (Point & { z: number; target: Mob; damage: number; star?: boolean; done?: boolean })[]
+    bolts: (Point & {
+      z: number
+      target: Mob
+      damage: number
+      triple?: boolean
+      star?: boolean
+      done?: boolean
+    })[]
     spines: (Point & {
       angle: number
       z: number

@@ -165,6 +165,41 @@ function mantle(heavy: boolean) {
 }
 function weapon(kind: string) {
   const s = new Sculpt()
+  if (kind === 'spear') {
+    return s
+      .rod(leather, v(0, 0, -28), v(0, 0, 65), 1.6)
+      .rod(trim, v(0, 0, 55), v(0, 0, 66), 2.5)
+      .profile(
+        0x8dfafa,
+        [
+          [63, 1.7, 1.2],
+          [70, 6, 2.6],
+          [92, 0.05, 0.05],
+        ],
+        4,
+        true,
+      )
+      .rod(red, v(0, 0, 59), v(4, 5, 43), 3.6, 0.5)
+  }
+  if (kind === 'battleaxe') {
+    s.rod(boot, v(0, 0, -13), v(0, 0, 53), 2.2)
+    for (const k of sides)
+      s.rod(steel, v(0, 0, 43), v(k * 15, 0, 47), 5, 9).rod(
+        0xffb053,
+        v(k * 15, 0, 36),
+        v(k * 19, 0, 57),
+        2,
+        2,
+      )
+    return s.oval(trim, 0, 0, 46, 5, 6, 6)
+  }
+  if (kind === 'triple') {
+    s.rod(boot, v(0, 0, -14), v(0, 0, 28), 4)
+    for (const k of [-1, 0, 1]) s.rod(0x70fff9, v(k * 6, 2, -5), v(k * 6, 2, 32), 1.6, 0.6)
+    for (const k of sides)
+      s.rod(trim, v(0, 0, 22), v(k * 22, 0, 11), 3, 1.6).rod(steel, v(k * 22, 0, 11), v(0, 0, -5), 0.5)
+    return s
+  }
   if (kind === 'staff') {
     s.rod(0x493484, v(0, 0, -28), v(0, 0, 45), 1.6, 2.2)
       .rod(trim, v(0, 0, 33), v(0, 0, 41), 3)
@@ -403,9 +438,17 @@ export class RangerView {
         .oval(boot, 0, 13, 0, 3.8, 4.5, 3.8),
     ),
   }))
-  private tools = ['sword', 'bow', 'axe', 'pick', 'staff', 'longbow'].map((name) =>
-    this.joint(name, weapon(name)),
-  )
+  private tools = [
+    'sword',
+    'bow',
+    'axe',
+    'pick',
+    'staff',
+    'longbow',
+    'spear',
+    'battleaxe',
+    'triple',
+  ].map((name) => this.joint(name, weapon(name)))
   private mesh: T.SkinnedMesh
   private yaw = 0
   private trail = new SwordTrail()
@@ -453,7 +496,8 @@ export class RangerView {
       q = p.stride,
       step = walk * sin(q)
     const hip = 35 - 2.4 * step ** 2 - 5 * impact - 3 * thrust + lift + 0.55 * sin(3 * t) * (1 - walk)
-    this.trail.render(work ? null : sw, hip, step)
+    const spear = !work && !p.bow && p.meleeWeapon === 'spear'
+    this.trail.render(work || spear ? null : sw, hip, step)
     const lean = 0.15 * walk + 0.38 * impact + 0.28 * thrust - 0.15 * lift
     const twist =
       step * 0.21 + sweep * power * 0.51 + (lift * 0.65 - impact * 0.38) * -Math.sign(cos(p.angle))
@@ -477,23 +521,29 @@ export class RangerView {
     const wood = work?.target.type === '木',
       side = cos(p.angle) >= 0 ? -1 : 1
     const recoil = clamp(p.aim / 0.26, 0, 1) ** 3
-    const az = work
-      ? side * (wood ? 0.5 + 1.86 * lift - 0.5 * impact : 0.32 * (1 - impact))
-      : p.bow
-        ? 0
-        : 0.45 * (1 - power) + sweep * power
-    const tilt = work
-      ? wood
-        ? 0.47 + 0.46 * lift - 0.58 * impact
-        : 0.62 + 1.09 * lift - 0.84 * impact
-      : p.bow
-        ? mage
-          ? 0.85 - 0.69 * recoil
-          : 0.12 * recoil
-        : 0.69 * (1 - power) + bladeTilt(u) * power
-    const tool = this.tools[work ? (wood ? 2 : 3) : p.bow ? (mage ? 4 : sage ? 5 : 1) : 0]
+    const az = spear
+      ? 0.24 * (1 - power)
+      : work
+        ? side * (wood ? 0.5 + 1.86 * lift - 0.5 * impact : 0.32 * (1 - impact))
+        : p.bow
+          ? 0
+          : 0.45 * (1 - power) + sweep * power
+    const tilt = spear
+      ? 0.42 * (1 - power)
+      : work
+        ? wood
+          ? 0.47 + 0.46 * lift - 0.58 * impact
+          : 0.62 + 1.09 * lift - 0.84 * impact
+        : p.bow
+          ? mage && p.rangedWeapon !== 'triple'
+            ? 0.85 - 0.69 * recoil
+            : 0.12 * recoil
+          : 0.69 * (1 - power) + bladeTilt(u) * power
+    const shot = p.rangedWeapon === 'triple' ? 8 : mage ? 4 : sage ? 5 : 1
+    const tool =
+      this.tools[work ? (wood ? 2 : 3) : p.bow ? shot : spear ? 6 : p.meleeWeapon === 'axe' ? 7 : 0]
     for (const part of this.tools) part.scale.setScalar(part === tool ? 1 : 0.00001)
-    if (heavy && !work && !p.bow) tool.scale.set(2.1, 1.5, 1.05)
+    if (heavy && !work && !p.bow && p.meleeWeapon === 'blade') tool.scale.set(2.1, 1.5, 1.05)
     this.shield.scale.setScalar(heavy && !work && !p.bow ? 1 : 0.00001)
     this.shield.position.set(-18, hip + 2, 10 + step * 7)
     this.shield.rotation.y = -0.43
@@ -504,6 +554,7 @@ export class RangerView {
         hip + 2 + lift * (wood ? 6 : 16),
         16 + impact * 7 + lift * (wood ? -8 : 7),
       )
+    else if (spear) tool.position.set(10, hip + 6, 10 + thrust * 21)
     else if (p.bow) tool.position.set(2, hip + 12, 17 - recoil * 6)
     else
       tool.position.set(

@@ -1,3 +1,4 @@
+import { forged, type Weapon } from './weapons'
 import type { Controls, Mob, Point, Resource } from './ecs'
 import { heroes, roster, skillKeys, skills, type Hero } from './heroes'
 import type { Game, Snapshot } from './simulation'
@@ -13,6 +14,7 @@ type Command =
   | ['skill', number, Point?]
   | ['collect', number]
   | ['hero', Hero]
+  | ['equip', Weapon]
   | ['buy', string, number[]]
   | ['hatch' | 'pet' | 'stop']
 
@@ -75,6 +77,9 @@ export function command(game: Game, id: number, data: unknown) {
           game.place(coords(b))
           game.cancel()
         }
+        break
+      case 'equip':
+        if (a === 'blade' || a === 'shot' || forged.includes(a)) game.equip(a)
         break
       case 'hero':
         if (roster.includes(a)) game.chooseHero(a)
@@ -202,6 +207,9 @@ export function decoder(nodes: Resource[], id: number) {
       if (
         !roster.includes(actor.hero) ||
         !Array.isArray(actor.relics) ||
+        !Array.isArray(actor.arsenal) ||
+        !['blade', 'spear', 'axe'].includes(actor.meleeWeapon) ||
+        !['shot', 'triple'].includes(actor.rangedWeapon) ||
         !Number.isInteger(actor.seat) ||
         actor.seat < 1 ||
         actor.seat > 4
@@ -285,6 +293,11 @@ export function guestController(local: Game, id: number, send: (cmd: Command) =>
         state.p.targeting = null
         if (k !== 'e') send(['key', k])
       }
+    },
+    equip(id) {
+      if (state.riding) return false
+      send(['equip', id])
+      return true
     },
     chooseHero(hero) {
       if (!local.canChooseHero()) return false

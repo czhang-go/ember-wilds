@@ -1,3 +1,4 @@
+import { weaponName, weaponHit, forge, forged, type Weapon } from './weapons'
 import {
   dens,
   ranks,
@@ -11,7 +12,7 @@ import {
 } from './hunts'
 import { bosses, wildBoss, bossType } from './bosses'
 import { english, en, tr } from './i18n'
-import { abilities, heroes, equipHero, skillKeys, swordName, type Hero } from './heroes'
+import { abilities, heroes, equipHero, skillKeys, type Hero } from './heroes'
 import {
   costs,
   crystalSlot,
@@ -23,7 +24,7 @@ import {
   shortfall,
 } from './economy'
 import { resources, sites, supplies, chest } from './region'
-import { attacks, drone, growth, power, vehiclePower, xpRequired } from './combat'
+import { attacks, drone, growth, vehiclePower, xpRequired } from './combat'
 import { book, isSpecialist, incomingDamage, waves } from './enemies'
 import { navigation } from './navigation'
 import { unitSystems } from './systems'
@@ -167,6 +168,9 @@ export function createGame(rollLoot: () => number = Math.random) {
   function makePlayer(hero: Hero, seat: number) {
     const p: Player = {
       seat,
+      arsenal: [],
+      meleeWeapon: 'blade',
+      rangedWeapon: 'shot',
       relics: [],
       type: '游侠',
       hero: 'ranger',
@@ -450,8 +454,8 @@ export function createGame(rollLoot: () => number = Math.random) {
     }
     if (levelUp) {
       say(
-        `${heroes[p.hero].name} Lv.${p.lv} · ${swordName(p.hero)} ${power(p, 'sword')} · ${heroes[p.hero].weapon} ${power(p, 'bow')} · 生命 ${p.max}`,
-        `${english(heroes[p.hero].name)} Lv. ${p.lv} · ${english(swordName(p.hero))} ${power(p, 'sword')} · ${english(heroes[p.hero].weapon)} ${power(p, 'bow')} · Life ${p.max}`,
+        `${heroes[p.hero].name} Lv.${p.lv} · ${weaponName(p, p.meleeWeapon)} ${weaponHit(p, p.meleeWeapon)} · ${weaponName(p, p.rangedWeapon)} ${weaponHit(p, p.rangedWeapon)} · 生命 ${p.max}`,
+        `${english(heroes[p.hero].name)} Lv. ${p.lv} · ${english(weaponName(p, p.meleeWeapon))} ${weaponHit(p, p.meleeWeapon)} · ${english(weaponName(p, p.rangedWeapon))} ${weaponHit(p, p.rangedWeapon)} · Life ${p.max}`,
       )
     }
     const crystals = m.type === '岩炉巨像' ? 2 : m.type === '赤鬃犀' ? 1 : 0
@@ -612,7 +616,9 @@ export function createGame(rollLoot: () => number = Math.random) {
       return
     }
     const hero = heroes[p.hero]
-    const reach = p.hero === 'guard' ? 111 : 92
+    const spear = p.meleeWeapon === 'spear',
+      axe = p.meleeWeapon === 'axe'
+    const reach = spear ? 150 : axe ? 116 : p.hero === 'guard' ? 111 : 92
     const speed = p.fields.some((f) => f.kind === 'haste') ? 0.7 : 1
     let sw = p.swing
     if (sw) {
@@ -621,10 +627,14 @@ export function createGame(rollLoot: () => number = Math.random) {
         sw.hit = true
         for (let m of mobs) {
           let d = dist(p, m)
+          if (!alive(m) || d > reach) continue
+          const dx = m.x - p.x,
+            dy = m.y - p.y
+          const forward = dx * Math.cos(sw.angle) + dy * Math.sin(sw.angle)
           if (
-            !alive(m) ||
-            d > reach ||
-            ((m.x - p.x) * Math.cos(sw.angle) + (m.y - p.y) * Math.sin(sw.angle) < d * 0.22 && d > 20)
+            spear
+              ? forward < 0 || Math.abs(dy * Math.cos(sw.angle) - dx * Math.sin(sw.angle)) > 19
+              : forward < d * (axe ? -0.42 : 0.22) && d > 20
           )
             continue
           if (
@@ -656,17 +666,28 @@ export function createGame(rollLoot: () => number = Math.random) {
     if (p.bow) {
       if (!target) return
       p.aim = 0.26
-      p.cd = hero.delay * speed
-      p.bolts.push({
-        ...pos(p.x, p.y),
-        z: height(p.x, p.y) + 24,
-        target,
-        damage: power(p, 'bow'),
-      })
+      const triple = p.rangedWeapon === 'triple'
+      p.cd = hero.delay * speed * (triple ? 1.6 : 1)
+      const targets = [target]
+      if (triple) {
+        const extras = list.filter(
+          (m) => m !== target && m.type !== '鹿' && obstruction(p, m, cover) === Infinity,
+        )
+        extras.sort((a, b) => dist(a, p) - dist(b, p))
+        targets.push(...extras.slice(0, 2))
+      }
+      for (const mark of targets)
+        p.bolts.push({
+          ...pos(p.x, p.y),
+          z: height(p.x, p.y) + 24,
+          target: mark,
+          damage: weaponHit(p, p.rangedWeapon),
+          triple: triple || undefined,
+        })
     } else {
       p.combo *= -1
-      p.swing = { angle: p.angle, t: 0, sign: p.combo, damage: power(p, 'sword') }
-      p.cd = hero.melee * speed
+      p.swing = { angle: p.angle, t: 0, sign: p.combo, damage: weaponHit(p, p.meleeWeapon) }
+      p.cd = hero.melee * speed * (axe ? 1.65 : spear ? 1.15 : 1)
     }
   }
   function damage(t: Entity & Health, n: number, ranged = false) {
@@ -1159,6 +1180,17 @@ export function createGame(rollLoot: () => number = Math.random) {
       () => (p.armor += 2),
       p.armor >= 4,
     )
+    for (const id of forged) {
+      const { name, cost, tip } = forge[id]
+      const made = p.arsenal.includes(id)
+      recipe(
+        name,
+        [...cost],
+        made ? (en ? 'Made · Pick it in Gear' : '已打造 · 点击装备格换装') : tip,
+        () => p.arsenal.push(id),
+        made,
+      )
+    }
     recipe(
       '修复营火',
       [4],
@@ -1264,6 +1296,23 @@ export function createGame(rollLoot: () => number = Math.random) {
       },
     }))
   }
+  function equip(id: Weapon) {
+    if (over || driver === p || (id !== 'blade' && id !== 'shot' && !p.arsenal.includes(id)))
+      return false
+    if (id === 'shot' || id === 'triple') {
+      p.bow = true
+      p.rangedWeapon = id
+    } else {
+      p.bow = false
+      p.meleeWeapon = id
+    }
+    p.targeting = null
+    p.swing = null
+    p.queue = p.aim = 0
+    const name = weaponName(p, id)
+    say('手持 · ' + name, 'In hand · ' + english(name))
+    return true
+  }
   function chooseHero(id: Hero) {
     if (!canChooseHero()) return false
     equipHero(p, id)
@@ -1318,10 +1367,12 @@ export function createGame(rollLoot: () => number = Math.random) {
       p.bow = !p.bow
       p.aim = 0
       say(
-        p.bow ? heroes[p.hero].weapon + ' · 远程攻击' : swordName(p.hero) + ' · 近身横扫',
         p.bow
-          ? english(heroes[p.hero].weapon) + ' · Shoot from far away'
-          : english(swordName(p.hero)) + ' · Hit up close',
+          ? weaponName(p, p.rangedWeapon) + ' · 远程攻击'
+          : weaponName(p, p.meleeWeapon) + ' · 近战攻击',
+        p.bow
+          ? english(weaponName(p, p.rangedWeapon)) + ' · Shoot from far away'
+          : english(weaponName(p, p.meleeWeapon)) + ' · Hit up close',
       )
     }
     if (k === '1' || k === '2') plan(k === '1' ? '塔' : '墙')
@@ -1439,6 +1490,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     day,
     countdown,
     press,
+    equip,
     chooseHero,
     canChooseHero,
     cast,

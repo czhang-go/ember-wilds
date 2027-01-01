@@ -2,7 +2,7 @@ import { skillStick } from './skillStick'
 import { en, tr } from './i18n'
 import { atGarage, melee } from './mechs'
 import { bossType } from './bosses'
-import { heroes } from './heroes'
+import { weaponName } from './weapons'
 import { costs, type Game, type Snapshot } from './simulation'
 import type { Point, Preview } from './ecs'
 import { clamp, dist, alive, nearest, pos } from './math'
@@ -17,6 +17,8 @@ const icons = {
   map: 'M2 5l7-3 7 3 6-3v17l-6 3-7-3-7 3zM9 2v17M16 5v17',
   team: 'M2 5h20M2 12h20M2 19h20',
   pause: 'M8 5v14M16 5v14',
+  spear: 'M3 21 15 9 M10 7 17 14 M13 7 22 2 17 11Z',
+  axe: 'M4 21 18 4 M12 5Q12 10 21 12L17 18Q7 16 5 6Z',
   sword: 'M5 20l5-5M4 12l8 8M8 13L18 3l4-1-1 5-10 10',
   bow: 'M3 4q17-2 17 17L3 4m1 15L21 2m-6 1 6-1-1 6',
   gun: 'M3 16l4 4L21 6l-4-4zM13 6l5 5M3 21l2-3',
@@ -309,15 +311,29 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
       setAction('.board', '下车', 'vehicle')
     } else {
       setAction('.board', '驾驶', 'vehicle')
+      const blade = p.meleeWeapon === 'blade' ? 'sword' : p.meleeWeapon
+      const shot = p.rangedWeapon === 'triple' ? 'bow' : p.hero === 'mage' ? 'magic' : 'bow'
       setAction(
         '.attack',
-        p.bow ? heroes[p.hero].weapon : '挥剑',
-        p.bow ? (p.hero === 'mage' ? 'magic' : 'bow') : 'sword',
+        !p.bow && blade === 'sword' ? '挥剑' : weaponName(p, p.bow ? p.rangedWeapon : p.meleeWeapon),
+        p.bow ? shot : blade,
       )
       setAction(
         '.switch',
-        p.bow ? '换剑' : p.hero === 'mage' ? '换杖' : p.hero === 'sage' ? '换弓' : '换弩',
-        p.bow ? 'sword' : p.hero === 'mage' ? 'magic' : 'bow',
+        p.bow
+          ? blade === 'spear'
+            ? '换枪'
+            : blade === 'axe'
+              ? '换斧'
+              : '换剑'
+          : p.rangedWeapon === 'triple'
+            ? '换弩'
+            : p.hero === 'mage'
+              ? '换杖'
+              : p.hero === 'sage'
+                ? '换弓'
+                : '换弩',
+        p.bow ? blade : shot,
       )
       const nearby = nearest(p, s.nodes.filter(alive), 245)
       setAction(

@@ -1,5 +1,13 @@
 // Chinese names are also entity IDs. Translate display text only, never the IDs.
 const words: Record<string, string> = {
+  穿云枪: 'Spear',
+  裂地斧: 'Axe',
+  三连弩: 'Tri-bow',
+  换枪: 'Spear',
+  换斧: 'Axe',
+  '刺穿一列敌人，射程 15 米': 'Hit a line of foes up to 15 m away.',
+  '大范围横扫，伤害高，挥动慢': 'Slow, strong swing in a wide arc.',
+  '同时攻击至多三个目标，装填较慢': 'Shoot up to 3 foes at once. Slow to reload.',
   东坡刺巢: 'Spike Hill',
   南岸狼窝: 'Wolf Bank',
   北松猎场: 'Pine Woods',

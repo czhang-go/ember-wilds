@@ -1,3 +1,4 @@
+import { weaponName } from './weapons'
 import type { SkillAim } from './skillStick'
 import { bossMagic } from './views/bossMagic'
 import { bosses, bossType, wildBoss, bossTypes } from './bosses'
@@ -5,7 +6,7 @@ import { ordnance } from './views/ordnance'
 import { mapTargets } from './views/atlas'
 import { dens, ranks, denScale, relics, timeLeft, dropLife } from './hunts'
 import { en, tr } from './i18n'
-import { heroes, skills, swordName } from './heroes'
+import { heroes, skills } from './heroes'
 import { face } from './heroUI'
 import { magic } from './views/spells'
 import { costs, symbols, shortfall } from './economy'
@@ -631,6 +632,12 @@ export function draw(
       let a = screen(b)
       at(a.x, a.y - (b.z - height(b.x, b.y)) * vertical * zoom, zoom, () => {
         c.rotate(Math.atan2((b.target.y - b.y) * Y, b.target.x - b.x))
+        if (b.triple) {
+          line(-23, 0, 1, 0, '#18b4bd', 5)
+          line(-15, 0, 2, 0, '#eafffc', 2)
+          poly('#b8feff', 7, 0, -3, -4, -3, 4)
+          return
+        }
         if (actor.hero === 'mage' || b.star) {
           const tone = b.star ? '#fff385' : '#7bdefe'
           for (let i = 5; i >= 0; i--) glow(-i * 6, Math.sin(clock * 27 - i) * 3, 15 - i * 2, tone)
@@ -872,6 +879,19 @@ function icon(type: string, x: number, y: number, p: Player, riding: boolean, s 
         })
       return
     }
+    if (type === '射' && !riding && p.bow && p.rangedWeapon === 'triple') {
+      for (const dx of [-8, 0, 8]) {
+        line(dx - 5, 12, dx + 5, -9, mint, 3)
+        poly(cream, dx + 9, -16, dx + 8, -6, dx + 1, -10)
+      }
+      return
+    }
+    if (type === '射' && !riding && !p.bow && p.meleeWeapon !== 'blade') {
+      line(-15, 16, 9, -10, '#d7894c', 4)
+      if (p.meleeWeapon === 'axe') poly(gold, -12, -11, -2, -17, 15, 0, 10, 12, 6, 3, -5, -8)
+      else poly(mint, 17, -17, 11, -3, 3, -2, 4, -10)
+      return
+    }
     if (type === '射' && p.bow && !riding && p.hero === 'mage') {
       line(-13, 13, 9, -9, '#bc9adc', 4)
       poly('#9defff', 1, -11, 12, -16, 16, -4, 5, -3)
@@ -1087,7 +1107,7 @@ function hud(state: Snapshot, speed: number, active: boolean) {
     label(
       riding
         ? 'R · ' + tr('变形')
-        : (en ? 'R · ' : 'R 换') + tr(p.bow ? swordName(p.hero) : heroes[p.hero].weapon),
+        : (en ? 'R · ' : 'R 换') + tr(weaponName(p, p.bow ? p.meleeWeapon : p.rangedWeapon)),
       x + 667,
       y + 42,
       en ? 13 : 15,
@@ -1098,7 +1118,13 @@ function hud(state: Snapshot, speed: number, active: boolean) {
   ;[
     [
       '射',
-      riding ? (tank && melee(tank) ? '横扫' : '开火') : p.bow ? heroes[p.hero].weapon : '挥剑',
+      riding
+        ? tank && melee(tank)
+          ? '横扫'
+          : '开火'
+        : !p.bow && p.meleeWeapon === 'blade'
+          ? '挥剑'
+          : weaponName(p, p.bow ? p.rangedWeapon : p.meleeWeapon),
       '空格',
       ' ',
     ],

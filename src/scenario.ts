@@ -1,3 +1,4 @@
+import { forge, forged } from './weapons'
 import { bosses, bossTypes } from './bosses'
 import { growth } from './combat'
 import { forms, type Game } from './simulation'
@@ -58,6 +59,12 @@ export function loadTrial(game: Game, key: string | null) {
     const entry = game.recipes().find((item) => item.name === name)!
     entry.cost.forEach((n, i) => (bag[i] += n))
     if (!entry.buy()) throw new Error('Trial recipe unavailable: ' + name)
+  }
+  if (key === 'gear') {
+    for (const id of forged) buy(forge[id].name)
+    game.equip('spear')
+    for (const dx of [68, 104, 140]) game.enemy(p.x + dx, p.y)
+    return true
   }
   if (key === 'beasts' || key === 'patrol' || key === 'boss') {
     Object.assign(p, { x: -38, y: -498 })

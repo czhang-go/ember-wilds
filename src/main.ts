@@ -1,14 +1,15 @@
+import { weaponName, weaponHit, type Weapon } from './weapons'
 import { gearPanel } from './gear'
 import { bosses, bossTypes } from './bosses'
 import { screenButton } from './fullscreen'
 import { dens, armorBonus, relics } from './hunts'
 import { tr, en, switchLanguage } from './i18n'
 import { heroSelect, skillBar } from './heroUI'
-import { heroes, skillKeys, swordName, type Hero } from './heroes'
+import { heroes, skillKeys, type Hero } from './heroes'
 import { materials, symbols, shortfall, unit } from './economy'
 import { drawAtlas, targetAt, huntInfo } from './views/atlas'
 import { sites } from './region'
-import { attacks, drone, growth, power, vehiclePower, xpRequired } from './combat'
+import { attacks, drone, growth, vehiclePower, xpRequired } from './combat'
 import { book, species } from './enemies'
 import { mobile } from './device'
 import { touchControls } from './touch'
@@ -182,7 +183,12 @@ function menu(page = 'craft', selected?: Hero) {
     return b
   }
   if (page === 'gear' && !over) {
-    title('装备', gearPanel(p))
+    title('装备', gearPanel(p, game.read().riding))
+    for (const b of dlg.querySelectorAll<HTMLButtonElement>('[data-weapon]')) {
+      b.onclick = () => {
+        if (game.equip(b.dataset.weapon as Weapon)) dlg.close()
+      }
+    }
     return
   }
   if (page === 'lobby' && !over) {
@@ -444,13 +450,13 @@ function menu(page = 'craft', selected?: Hero) {
     ${
       en
         ? `<small>${tr(heroes[p.hero].name)} Lv. ${p.lv} · XP ${p.xp}/${xpRequired(p.lv)} · Weapons Lv. ${p.gun} · Armor ${p.armor + heroes[p.hero].armor + armorBonus(p)} · Fire ${base.hp}/${base.max}</small>
-    <b style="color:#ffda83">${tr(swordName(p.hero))} ${power(p, 'sword')} · ${tr(heroes[p.hero].weapon)} ${power(p, 'bow')}${tank ? ' · ' + tr(forms[tank.mode]) + ' ' + vehiclePower(p.lv, tank.mode) : ''}</b>
+    <b style="color:#ffda83">${tr(weaponName(p, p.meleeWeapon))} ${weaponHit(p, p.meleeWeapon)} · ${tr(weaponName(p, p.rangedWeapon))} ${weaponHit(p, p.rangedWeapon)}${tank ? ' · ' + tr(forms[tank.mode]) + ' ' + vehiclePower(p.lv, tank.mode) : ''}</b>
     <small>Each new level adds ${growth.sword} to sword hits, ${growth.bow} to shots, ${growth.vehicle} to tank hits and ${growth.hp} to life.</small>
     <small><strong class="crystal">◆ Gems</strong>　Mine a purple rock for 1 gem. It grows back in 3 days. Look for beast marks on the map. Beat strong beasts for gear or supplies.</small>
-    <small>Both weapons level up together. You need gems for level 4 and up. <span class="missing">Red</span> means you need more.</small>`
+    <small>All weapons level up together. You need gems for level 4 and up. <span class="missing">Red</span> means you need more.</small>`
         : `
     <small>${heroes[p.hero].name} Lv.${p.lv}　经验 ${p.xp}/${xpRequired(p.lv)}　武器 Lv.${p.gun}　护甲 ${p.armor + heroes[p.hero].armor + armorBonus(p)}　营火 ${base.hp}/${base.max}</small>
-    <b style="color:#ffda83">${swordName(p.hero)} ${power(p, 'sword')}　${heroes[p.hero].weapon} ${power(p, 'bow')}${tank ? '　载具 ' + vehiclePower(p.lv, tank.mode) : ''}</b>
+    <b style="color:#ffda83">${weaponName(p, p.meleeWeapon)} ${weaponHit(p, p.meleeWeapon)}　${weaponName(p, p.rangedWeapon)} ${weaponHit(p, p.rangedWeapon)}${tank ? '　载具 ' + vehiclePower(p.lv, tank.mode) : ''}</b>
     <small>每次升级　近战 +${growth.sword}　远程 +${growth.bow}　载具 +${growth.vehicle}　生命 +${growth.hp}</small>
     <small><strong class="crystal">◆ 星晶</strong>　亲采紫晶矿 +1（3 天再生），地图兽头标出野怪营地，精英和野外首领掉落装备或材料。</small>
     <small>强化和购买共用等级，升至 4 级起消耗星晶。<span class="missing">红色</span>表示材料不足。</small>`
