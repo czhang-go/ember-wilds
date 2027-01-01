@@ -221,14 +221,14 @@ function structure(type: string) {
     rect(-6, -59, 12, 10, '#ffca61')
   }
 }
-function terrain() {
+async function terrain(progress: (fraction: number) => void) {
   const bg = document.createElement('canvas')
-  bg.width = mobile ? 3240 : 4050
-  bg.height = mobile ? 1680 : 2100
+  bg.width = mobile ? 2160 : 4050
+  bg.height = mobile ? 1120 : 2100
   let g = bg.getContext('2d')!
   g.translate(bg.width / 2, bg.height / 2)
   g.scale(bg.width / landWidth, bg.height / landDepth)
-  const depth = bakeLand(g)
+  const depth = await bakeLand(g, progress)
   function dot(x: number, y: number, w: number, h: number, color: string) {
     g.fillStyle = color
     g.beginPath()
@@ -256,9 +256,18 @@ function terrain() {
   paintRelief(g, rand)
   return { bg, depth }
 }
-const { bg, depth } = terrain()
-export const atlas = bg
-const view = new World(atlas, Y, depth)
+export let atlas: HTMLCanvasElement
+let view: World
+export type LoadStep = (percent: number, zh: string, en: string) => void
+export async function prepareWorld(step: LoadStep) {
+  const { bg, depth } = await terrain((ratio) =>
+    step(18 + Math.round(ratio * 48), '绘制山谷和湖泊', 'Drawing hills and lakes'),
+  )
+  atlas = bg
+  step(69, '种植树林，搭建营地', 'Growing trees and building camp')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  view = new World(atlas, Y, depth)
+}
 export function skillPoint({ p, mobs }: Snapshot) {
   if (p.targeting !== null && heroes[p.hero].skills[p.targeting] === 'frog') {
     const nearestBody = nearest(
@@ -1022,7 +1031,8 @@ function hud(state: Snapshot, speed: number, active: boolean) {
     cream,
     'left',
   )
-  if (!bossTrial && dist(p, base) > 330) {
+  const showCamp = !bossTrial && dist(p, base) > 330
+  if (showCamp) {
     let a = screen(base)
     at(W / 2, 124, 1, () => {
       panel(-72, -16, 144, 32)
@@ -1255,7 +1265,8 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean) {
     )
     if (riding) bar(x + 7, metaY + 30, stats - 14, 6, 1 - p.cd / weaponDelay[tank.mode], gold)
   }
-  if (!bossTrial && dist(p, base) > 330) {
+  const showCamp = !bossTrial && dist(p, base) > 330
+  if (showCamp) {
     const a = project(base, p),
       bx = safe.right - 106
     panel(bx, metaY, 98, 26, 9)
@@ -1272,10 +1283,12 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean) {
       540,
     ) ?? mobs.find((o) => o.type === '王')
   if (boss) {
-    const by = metaY + (compact && tank ? 49 : 0)
-    panel(mid - 79, by, 158, 30, 9)
-    label(bossLabel(boss, state.time), mid, by + 10, 11, gold)
-    bar(mid - 69, by + 19, 138, 6, boss.hp / boss.max, '#ff784b')
+    const alignLeft = W > H || (showCamp && width < 390)
+    const meterX = alignLeft ? x + 79 : mid
+    const by = metaY + (tank && (compact || alignLeft) ? 49 : 0)
+    panel(meterX - 79, by, 158, 30, 9)
+    label(bossLabel(boss, state.time), meterX, by + 10, 11, gold)
+    bar(meterX - 69, by + 19, 138, 6, boss.hp / boss.max, '#ff784b')
   }
   const note = en ? state.noticeEn : notice.replace('按 B', '打开工坊').replace('按 F', '点驾驶')
   let hint =
@@ -1319,10 +1332,8 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean) {
         : tr(skills[heroes[p.hero].skills[p.targeting]].name) +
           (en ? ' · Tap a spot or tap the skill to stop' : ' · 点选目标 · 再点技能取消')
   if (hint) {
-    const top =
-      safe.bottom -
-      (H >= W ? 295 : H >= 650 ? 174 : 142) +
-      (!active && trial === 'boss' && W > H && H < 410 ? 6 : 0)
+    const aboveKeys = safe.bottom - (H >= W ? 295 : H >= 650 ? 174 : 142)
+    const top = H >= W && aboveKeys < H / 2 + 45 ? H / 2 - 84 : aboveKeys
     const maxWidth = compact ? width : width - 322
     hint = tr(hint)
     const size = clamp(((maxWidth - 20) * 13) / textWidth(hint, 13), 10, 13)

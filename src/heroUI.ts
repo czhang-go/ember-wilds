@@ -125,7 +125,8 @@ export function heroSelect(
 export function skillBar(act: (k: string) => void) {
   const bar = document.createElement('div')
   bar.id = 'hero-skills'
-  document.body.append(bar)
+  const parent = mobile ? document.querySelector('#controls .actions')! : document.body
+  parent.append(bar)
   const buttons = skillKeys.map((k) => {
     const b = document.createElement('button')
     b.onpointerdown = (e) => e.stopPropagation()

@@ -58,10 +58,11 @@ export class World {
     // Keep the terrain sampling step close to 14 units, culling tiles outside the camera.
     const ground = new T.Group()
     const material = new T.MeshLambertMaterial({ map: tex, color: 0xdad9d0, flatShading: true })
-    const size = 900
+    const size = 900,
+      segments = mobile ? 48 : 64
     for (let x = 0; x < landWidth; x += size)
       for (let y = 0; y < landDepth; y += size) {
-        const geometry = new T.PlaneGeometry(size, size, 64, 64)
+        const geometry = new T.PlaneGeometry(size, size, segments, segments)
         geometry.translate(x + size / 2 - landWidth / 2, landDepth / 2 - y - size / 2, 0)
         const { position, uv } = geometry.attributes
         for (let i = 0; i < position.count; i++) {
@@ -78,7 +79,7 @@ export class World {
     this.scene.add(mapFringe(tex, landWidth, landDepth))
     this.ground = ground
     this.water = new WaterView(this.scene, tex, depth)
-    populate(this.scene)
+    populate(this.scene, mobile)
     r.info.autoReset = false
     ground.rotation.x = -pi / 2
     this.sun.castShadow = true

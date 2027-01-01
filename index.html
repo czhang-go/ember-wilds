@@ -3,10 +3,73 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1,viewport-fit=cover"
-  /><link rel="icon" href="data:," /><title>余烬荒野 3D · 双桥林地</title>
+  /><meta name="theme-color" content="#102827" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="data:," /><title>余烬荒野 3D · 双桥林地</title>
   <style>
     * {
       box-sizing: border-box;
+    }
+    html,
+    button {
+      touch-action: manipulation;
+    }
+    #boot {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(ellipse at 50% 35%, #29534d, #102827 62%, #081d20);
+    }
+    #boot section {
+      width: min(76vw, 354px);
+      text-align: center;
+    }
+    #boot svg {
+      height: clamp(68px, 17vh, 142px);
+      filter: drop-shadow(0 0 22px #ff923953);
+    }
+    #boot h1 {
+      margin: 8px 0 26px;
+      font-size: clamp(24px, 5vh, 36px);
+      letter-spacing: 0.09em;
+    }
+    #boot progress {
+      display: block;
+      appearance: none;
+      -webkit-appearance: none;
+      width: 100%;
+      height: 10px;
+      background: #09191d;
+      border-radius: 8px;
+      border: 1px solid #9c8861;
+      overflow: hidden;
+    }
+    #boot progress::-webkit-progress-bar {
+      background: #09191d;
+    }
+    #boot progress::-webkit-progress-value {
+      background: linear-gradient(90deg, #ec7541, #ffdc85);
+    }
+    #boot progress::-moz-progress-bar {
+      background: #ffbf65;
+    }
+    #boot footer {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 10px;
+      font-size: 14px;
+      color: #d3e2d5;
+    }
+    #boot output {
+      color: #ffda83;
+      font-variant-numeric: tabular-nums;
+    }
+    #boot button {
+      margin-top: 18px;
     }
     body {
       margin: 0;
@@ -79,6 +142,32 @@
       color: #ffd076;
     }
   </style>
+  <div id="boot" role="status">
+    <section>
+      <svg viewBox="0 0 116 110" aria-hidden="true">
+        <circle
+          cx="58"
+          cy="56"
+          r="49"
+          fill="none"
+          stroke="#ceb67f"
+          stroke-dasharray="3 6"
+          opacity=".6"
+        />
+        <path
+          fill="#ff823c"
+          d="M58 87C24 86 20 61 36 34Q37 50 46 51C39 30 66 22 60 3Q82 21 72 46L84 32C105 64 89 84 58 87"
+        />
+        <path fill="#ffda65" d="M56 88Q35 78 47 56L53 65Q65 52 61 36C83 63 82 82 56 88" />
+        <path fill="#fffee1" d="M57 86Q47 80 62 65Q72 84 57 86" />
+        <path d="M25 85L90 100M26 100L90 85" stroke-linecap="round" stroke="#bd8250" stroke-width="8" />
+      </svg>
+      <h1>余烬荒野</h1>
+      <progress value="1" max="100" aria-label="加载"></progress>
+      <footer><span>准备营地…</span><output>1%</output></footer>
+      <button hidden>重试</button>
+    </section>
+  </div>
   <canvas id="hud"></canvas>
   <div id="controls" hidden></div>
   <dialog>
@@ -89,5 +178,5 @@
     <div id="items"></div>
     <div id="msg"></div>
   </dialog>
-  <script type="module" src="/src/main.ts"></script>
+  <script type="module" src="/src/boot.ts"></script>
 </html>

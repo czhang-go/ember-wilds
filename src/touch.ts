@@ -1,5 +1,6 @@
 import { en, tr } from './i18n'
 import { atGarage, melee } from './mechs'
+import { bossType } from './bosses'
 import { heroes } from './heroes'
 import { costs, type Game, type Snapshot } from './simulation'
 import type { Point, Preview } from './ecs'
@@ -52,7 +53,7 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
  <div class="head">${button('m', '地图', 'map')}${button('h', '暂停', 'pause')}</div>
  <div id="stick" aria-label="移动摇杆">${[0, 90, 180, 270].map((r) => '<span style="--r:' + r + 'deg"></span>').join('')}<i></i></div>
  <div class="belt">${button('1', '箭塔', 'tower')}${button('2', '木墙', 'wall')}${button('q', '吃肉', 'meat')}${button('b', '工坊', 'hammer')}</div>
- <div class="actions">${button('attack', '挥剑', 'sword', 'attack')}${button('gather', '采集', 'pick', 'secondary')}${button('r', '换弩', 'bow', 'switch')}${button('f', '驾驶', 'vehicle', 'board')}</div>
+ <div class="actions">${button('attack', '挥剑', 'sword', 'attack')}<div class="utility">${button('gather', '采集', 'pick', 'secondary')}${button('r', '换弩', 'bow', 'switch')}${button('f', '驾驶', 'vehicle', 'board')}</div></div>
  <div class="placing" hidden>${button('cancel', '取消', 'cancel')}${button('place', '建造', 'check', 'confirm')}</div>`
   const find = (s: string) => root.querySelector<HTMLElement>(s)!
   const fixedLabels = Array.from(root.querySelectorAll('button')).map((button) => ({
@@ -62,7 +63,9 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
   let wasEnglish: boolean | undefined
   const stick = find('#stick'),
     knob = find('#stick i'),
-    attack = find('.attack')
+    attack = find('.attack'),
+    actions = find('.actions'),
+    utility = find('.utility')
   const { input } = game
   let joystick: number | undefined, trigger: number | undefined
   let anchor: Point | undefined
@@ -70,7 +73,12 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
   let multiTouch = false
   const capture = (el: HTMLElement, e: PointerEvent) => {
     e.preventDefault()
-    el.setPointerCapture(e.pointerId)
+    // Window listeners also track the pointer when a browser drops capture.
+    try {
+      el.setPointerCapture(e.pointerId)
+    } catch {
+      /* An interrupted touch can vanish before capture. */
+    }
   }
   function steer(e: PointerEvent) {
     if (joystick !== e.pointerId) return
@@ -102,33 +110,46 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
     anchor = undefined
   }
   stick.onpointerdown = (e) => {
-    if (joystick !== undefined) return
+    // A fresh press can take over after an OS gesture swallowed the previous release.
     capture(stick, e)
     joystick = e.pointerId
     start()
     steer(e)
   }
-  stick.onpointermove = steer
-  stick.onpointerup =
-    stick.onpointercancel =
-    stick.onlostpointercapture =
-      (e) => {
-        if (joystick === e.pointerId) stopMoving()
-      }
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      if (e.pointerId !== joystick) return
+      if (e.pointerType === 'mouse' && !e.buttons) stopMoving()
+      else steer(e)
+    },
+    true,
+  )
   attack.onpointerdown = (e) => {
-    if (trigger !== undefined) return
     capture(attack, e)
     trigger = e.pointerId
     attack.classList.add('pressed')
     input.keys[' '] = true
     act(' ')
   }
-  attack.onpointerup =
-    attack.onpointercancel =
-    attack.onlostpointercapture =
-      (e) => {
-        if (trigger === e.pointerId) stopAttack()
-      }
+  function endControl(e: PointerEvent) {
+    if (e.pointerId === joystick) stopMoving()
+    if (e.pointerId === trigger) stopAttack()
+  }
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+    window.addEventListener(event, endControl, true)
+  // Safari can end a gesture without the final pointer event. Never clear one
+  // thumb just because the other thumb lifted.
+  const endGesture = (e: TouchEvent) => {
+    if (!e.touches.length) {
+      stopMoving()
+      stopAttack()
+      fingers.clear()
+      multiTouch = false
+    }
+  }
+  for (const event of ['touchend', 'touchcancel'] as const)
+    window.addEventListener(event, endGesture, { passive: true })
   // Secondary touches may not dispatch a compatibility click while the stick is held.
   root.addEventListener('pointerup', (e) => {
     if (!e.isPrimary && e.pointerType === 'touch') {
@@ -174,7 +195,14 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
       point,
       mobs
         .filter(alive)
-        .map((o) => ({ ...project(o, p, o.type === '苔灯蛾' || o.type === '岩炉巨像' ? 46 : 23), o })),
+        .map((o) => ({
+          ...project(
+            o,
+            p,
+            bossType(o.type) ? 78 : o.type === '苔灯蛾' || o.type === '岩炉巨像' ? 46 : 23,
+          ),
+          o,
+        })),
       20,
     )
     if (p.targeting !== null) {
@@ -261,7 +289,10 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
       s.party.length > 1 ? (en ? 'Menu' : '菜单') : '暂停',
       s.party.length > 1 ? 'team' : 'pause',
     )
-    find('.actions').hidden = !!placing
+    actions.hidden = utility.hidden = !!placing
+    // On foot, leave the three easy-to-reach slots around Attack for spells.
+    const parent = riding ? actions : root
+    if (utility.parentElement !== parent) parent.append(utility)
     find('.placing').hidden = !placing
     find('.belt').hidden = !!placing
     ;(find('.confirm') as HTMLButtonElement).disabled = !plan?.valid
@@ -304,7 +335,12 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
       )
     }
   }
-  window.addEventListener('resize', reset)
+  window.addEventListener('pagehide', reset)
+  window.addEventListener('pageshow', reset)
+  document.addEventListener('fullscreenchange', reset)
+  // Address bars can generate many resize events during a drag.
+  const orientation = matchMedia('(orientation: portrait)')
+  orientation.addEventListener('change', reset)
   root.oncontextmenu = (e) => e.preventDefault()
   return { reset, preview, sync }
 }

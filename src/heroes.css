@@ -154,15 +154,33 @@ dialog #items .begin {
     0 0 0 2px #fff5ba,
     inset 0 0 14px var(--tone);
 }
-.mobile #hero-skills {
-  left: calc(48% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
-  transform: translateX(-50%);
-  bottom: calc(72px + env(safe-area-inset-bottom));
+.mobile #hero-skills:not([hidden]) {
+  display: contents;
 }
-.mobile #hero-skills button {
-  width: 48px;
+#controls #hero-skills button {
+  width: 52px;
+  height: 52px;
   font-size: 11px;
-  border-radius: 50%;
+  pointer-events: auto;
+  line-height: 1.1;
+}
+#controls #hero-skills button:first-child {
+  left: 7px;
+  bottom: 6px;
+}
+#controls #hero-skills button:nth-child(2) {
+  left: 27px;
+  top: 19px;
+}
+#controls #hero-skills button:last-child {
+  right: 9px;
+  top: 0;
+}
+#controls #hero-skills svg {
+  pointer-events: none;
+}
+#controls #hero-skills b {
+  pointer-events: none;
 }
 .mobile .ability {
   grid-template-columns: 28px 35px 1fr 42px;
@@ -180,22 +198,6 @@ dialog #items .begin {
 }
 .mobile .roster button {
   font-size: 14px;
-}
-@media (orientation: portrait) {
-  .mobile #hero-skills {
-    left: auto;
-    right: calc(10px + env(safe-area-inset-right));
-    transform: none;
-    bottom: calc(224px + env(safe-area-inset-bottom));
-  }
-}
-@media (min-height: 650px) and (min-width: 760px) and (orientation: landscape) {
-  .mobile #hero-skills {
-    bottom: calc(88px + env(safe-area-inset-bottom));
-  }
-  .mobile #hero-skills button {
-    width: 58px;
-  }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .mobile dialog[data-page='heroes'] {

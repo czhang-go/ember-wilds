@@ -1,7 +1,7 @@
 import { bosses, bossTypes } from './bosses'
-import { dens } from './hunts'
-import { armorBonus, relics } from './hunts'
-import { tr, en, initLanguage, switchLanguage } from './i18n'
+import { screenButton } from './fullscreen'
+import { dens, armorBonus, relics } from './hunts'
+import { tr, en, switchLanguage } from './i18n'
 import { heroSelect, skillBar } from './heroUI'
 import { heroes, skillKeys, swordName, type Hero } from './heroes'
 import { materials, symbols, shortfall, unit } from './economy'
@@ -20,6 +20,8 @@ import {
   buttonAtPointer,
   overWorkshop,
   zoomForTrial,
+  prepareWorld,
+  type LoadStep,
   draw,
 } from './render'
 import { createGame, costs, forms } from './simulation'
@@ -29,7 +31,6 @@ import { monitor } from './performance'
 import { loadScenario, loadTrial, tours } from './scenario'
 import { createRoom } from './room'
 import { lobby, partyLabel } from './lobby'
-initLanguage()
 const local = createGame()
 const game = { ...local }
 const query = new URLSearchParams(location.search)
@@ -115,6 +116,7 @@ const room = createRoom(local, game, {
 dlg.addEventListener('close', () => {
   if (!dlg.open) room.cancel()
 })
+const showScreenButton = screenButton()
 const languageButton = el('language')
 languageButton.onclick = () => {
   const selected = dlg.querySelector<HTMLElement>('[data-hero][aria-pressed=true]')?.dataset.hero as
@@ -225,6 +227,7 @@ function menu(page = 'craft', selected?: Hero) {
       selected,
       initial ? (id) => menu('lobby', id) : undefined,
     )
+    if (mobile && initial) showScreenButton(el('info'))
     return
   }
   if (over) {
@@ -335,6 +338,7 @@ function menu(page = 'craft', selected?: Hero) {
       teamButton.id = 'friends'
       el('info').prepend(teamButton)
     }
+    showScreenButton(el('info'))
     el('info').insertAdjacentHTML(
       'beforeend',
       en
@@ -572,6 +576,7 @@ dlg.oncancel = (e) => {
   }
 }
 window.onkeydown = (e) => {
+  if (document.getElementById('boot')) return
   let k = e.key.toLowerCase()
   if (dlg.open) {
     if (
@@ -690,4 +695,10 @@ function frame(now: number) {
   }
   requestAnimationFrame(frame)
 }
-requestAnimationFrame(frame)
+export async function begin(step: LoadStep) {
+  await prepareWorld(step)
+  step(90, '点亮营火', 'Lighting the fire')
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+  prev = performance.now()
+  frame(prev)
+}

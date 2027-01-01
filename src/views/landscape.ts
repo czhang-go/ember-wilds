@@ -43,13 +43,19 @@ function bridge(x: number, y: number) {
 }
 
 // Bake the navigable map once. Colour and depth share the same shoreline samples.
-export function bakeLand(g: CanvasRenderingContext2D) {
+export async function bakeLand(g: CanvasRenderingContext2D, progress: (fraction: number) => void) {
   const w = g.canvas.width,
     h = g.canvas.height,
     data = g.createImageData(w, h),
     depth = new Uint8Array(w * h)
   const rng = randomStream(18)
+  let last = performance.now()
   for (let row = 0; row < h; row++) {
+    if (row % 16 === 0 && performance.now() - last >= 44) {
+      progress(row / h)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      last = performance.now()
+    }
     const y = (row / h - 0.5) * landDepth,
       rx = river(y)
     for (let col = 0; col < w; col++) {
@@ -193,7 +199,7 @@ function tuft() {
   return g
 }
 
-export function populate(scene: T.Scene) {
+export function populate(scene: T.Scene, mobile = false) {
   const grass = new Scatter(),
     rock = new Scatter(),
     flowers = new Scatter(),
@@ -201,7 +207,7 @@ export function populate(scene: T.Scene) {
     shrubs = new Scatter()
   const rng = randomStream(7341)
   const earth = new T.MeshLambertMaterial({ flatShading: true })
-  for (let i = 0; i < 29500; i++) {
+  for (let i = 0; i < (mobile ? 15500 : 29500); i++) {
     const x = (rng() - 0.5) * landWidth,
       z = (rng() - 0.5) * landDepth
     const d = bank(x, z)
@@ -264,7 +270,7 @@ export function populate(scene: T.Scene) {
         )
       }
   }
-  for (let i = 0; i < 127000; i++) {
+  for (let i = 0; i < (mobile ? 84000 : 127000); i++) {
     const x = (rng() - 0.5) * landWidth,
       z = (rng() - 0.5) * landDepth,
       d = bank(x, z)
