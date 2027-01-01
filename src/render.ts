@@ -1,3 +1,4 @@
+import { ordnance } from './views/ordnance'
 import { mapTargets } from './views/atlas'
 import { dens, ranks, denScale, relics, timeLeft, dropLife } from './hunts'
 import { en, tr } from './i18n'
@@ -608,6 +609,10 @@ export function draw(
   }
   const colors = { player: '#ffdf8e', enemy: '#ff8875', drone: '#71eaff', ally: '#d6fdc4' }
   for (let f of fx) {
+    if ('machine' in f) {
+      ordnance(c, f, screen, zoom, Y)
+      continue
+    }
     let a = screen(f)
     if ('amount' in f) {
       if (a.x < 0 || a.x > W || a.y < 0 || a.y > H + 130) continue
@@ -1090,6 +1095,8 @@ function hud(state: Snapshot, speed: number, active: boolean) {
                     : tank && dist(p, tank) < 95 && !riding
                       ? (en ? 'F · Drive ' : '按 F 驾驶') + tr(formName(tank))
                       : ''
+  if (!active && trial === 'climb')
+    tip = en ? 'Hold W to climb, then S to jump down' : '按住 W 攀上高地，按 S 跳下'
   if (!active && trial === 'skills')
     tip = en ? 'Level 6 · Press Z and click the middle wolf' : '6 级试战 · 按 Z 释放暴雪，点击中间的狼'
   if (p.targeting !== null)
@@ -1270,6 +1277,8 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean) {
                 : ttl > 0
                   ? note
                   : ''
+  if (!active && trial === 'climb')
+    hint = en ? 'Move up to climb, down to jump' : '向上推摇杆攀爬，向下跳回'
   if (!active && trial === 'skills')
     hint = en ? 'Tap Snow, then tap the middle wolf' : '6 级试战 · 点暴雪，再点中间的狼'
   if (p.targeting !== null)

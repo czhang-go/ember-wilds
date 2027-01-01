@@ -80,13 +80,23 @@ export function loadTrial(game: Game, key: string | null) {
     return true
   }
   const tour = tours.get(key ?? '')
-  const mode = tour ? 4 : ['tank', 'artillery', 'assault', 'amphibious', 'flight'].indexOf(key ?? '')
+  const mode =
+    key === 'climb'
+      ? 1
+      : tour
+        ? 4
+        : ['tank', 'artillery', 'assault', 'amphibious', 'flight'].indexOf(key ?? '')
   if (mode < 0) return false
   Object.assign(p, { x: 123, y: -114 })
   buy('制造坦克')
   if (mode === 4) for (const name of forms.slice(1, 4)) buy(name)
   if (mode) buy(forms[mode])
   game.press('f')
+  if (key === 'climb') {
+    Object.assign(p, { x: 1060, y: -32, angle: -Math.PI / 2 })
+    Object.assign(game.read().tank!, { x: p.x, y: p.y, facing: Math.PI })
+    return true
+  }
   if (tour) {
     Object.assign(p, tour)
     Object.assign(game.read().tank!, tour)

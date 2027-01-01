@@ -69,6 +69,8 @@ export type Fallen = { mob: Mob; age: number; duration: number }
 export type Helper = With<Entity, 'companion' | 'cd' | 'hp' | 'max'>
 export type Tank = With<Entity, 'mode' | 'hp' | 'max'> & {
   vehicle?: boolean
+  crossing?: { from: Point; to: Point; up: boolean; phase: number; lift: number }
+  landedAt?: number
   shiftAt?: number
   flying?: boolean
   lift?: number
@@ -115,8 +117,15 @@ export type DamageNotice = Point & {
   hits: number
   subject: Entity['type']
 }
+export type MachineEffect = Point & { life: number; machine: true } & (
+    | { kind: 'salvo'; end: Point; altitude: number; angle: number; mode: number; vehicle: boolean }
+    | { kind: 'wood' | 'rock' | 'land' }
+  )
 export type Effect = Point & { life: number } & (
-    DamageNotice | { spark: true } | { spark?: false; end: Point; color: string; tower?: boolean }
+    | MachineEffect
+    | DamageNotice
+    | { spark: true }
+    | { spark?: false; end: Point; color: string; tower?: boolean }
   )
 export type Controls = {
   keys: Record<string, boolean>

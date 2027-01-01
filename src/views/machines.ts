@@ -163,7 +163,7 @@ function gun(parent: T.Group, mode: number) {
       const size = fade(age, 0.115) * (mode === 5 ? 6 : 13)
       flare.visible = size > 0
       flare.scale.set(size, size, size * 1.7)
-      streak.visible = age < 0.14 && reach > length
+      streak.visible = plasma && age < 0.14 && reach > length
       if (streak.visible) {
         const a = v(x, 0, length),
           b = v(0, 0, reach),
@@ -176,7 +176,7 @@ function gun(parent: T.Group, mode: number) {
         )
       }
     }
-    impact.visible = age < 0.31 && age >= 0.085
+    impact.visible = plasma && age < 0.31 && age >= 0.085
     if (impact.visible) {
       const f = fade(age - 0.085, 0.225)
       impact.position.set(0, dy - 18, distance)

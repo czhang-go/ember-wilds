@@ -27,7 +27,7 @@ import { book, isSpecialist, incomingDamage, waves } from './enemies'
 import { navigation } from './navigation'
 import { unitSystems } from './systems'
 import { nearestBridge, height, water, blocked, flat, inBounds, workshopSite } from './terrain'
-import { clear, contact, obstruction, overlaps } from './cover'
+import { clear, radius, contact, obstruction, overlaps } from './cover'
 import {
   registry,
   type Player,
@@ -51,6 +51,8 @@ import {
 } from './ecs'
 import { pos, dist, nearest, tau, along, alive, randomStream } from './math'
 import {
+  approachLedge,
+  crossLedge,
   altitude,
   atGarage,
   garagePad,
@@ -232,7 +234,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     const seat = guests.get(id)
     if (!seat) return
     if (driver === seat.p) {
-      if (tank && (tank.flying || tank.lift || water(tank.x, tank.y))) park(tank)
+      if (tank && (tank.crossing || tank.flying || tank.lift || water(tank.x, tank.y))) park(tank)
       driver = null
     }
     for (const unit of [...helpers, ...builds]) if (unit.owner === id) unit.owner = 1
@@ -761,7 +763,9 @@ export function createGame(rollLoot: () => number = Math.random) {
           party.some((player) => overlaps(player, o, 25)) ||
           mobs.some((m) => overlaps(m, o, 16)) ||
           builds.some((b) => overlaps(b, o, 26)) ||
-          (tank && overlaps(tank, o, 26))
+          (tank && overlaps(tank, o, 26)) ||
+          (tank?.crossing &&
+            contact(tank.crossing.from, tank.crossing.to, o, radius(o) + 24) !== Infinity)
         )
           o.regrow = 2
         else o.hp = 3
@@ -805,8 +809,11 @@ export function createGame(rollLoot: () => number = Math.random) {
       const lift = machine.lift ?? 0
       machine.lift = machine.flying ? Math.min(1, lift + dt / 0.72) : Math.max(0, lift - dt / 0.72)
     }
-    const locked = machine && (shifting(machine, time) || changingAltitude(machine))
-    const airborne = !!machine?.lift
+    const busy = machine && (shifting(machine, time) || changingAltitude(machine))
+    if (machine && !busy && (dx || dy)) approachLedge(machine, p, dx, dy, cover)
+    const crossing = machine?.crossing
+    const locked = busy || crossing
+    const airborne = !!machine?.lift || !!crossing
     let old = pos(p.x, p.y),
       length = Math.max(1, Math.hypot(dx, dy))
     let ease = 1 - Math.exp(-dt * (dx || dy ? 17 : 26))
@@ -816,6 +823,8 @@ export function createGame(rollLoot: () => number = Math.random) {
     if (driver !== p && p.relics.includes('boots')) speedNow *= 1.18
     if (driver !== p && p.fields.some((f) => f.kind === 'haste')) speedNow *= 1.45
     if ((p.slowedUntil ?? 0) > time) speedNow *= 0.58
+    if (machine && crossing && crossLedge(machine, p, dt, time))
+      fx.push({ ...pos(p.x, p.y), machine: true, kind: 'land', life: 0.55 })
     if (locked) p.vx = p.vy = 0
     else if (speedNow > 2)
       move(
@@ -855,7 +864,33 @@ export function createGame(rollLoot: () => number = Math.random) {
       p.clicked = false
       p.queue = 0
       const damage = vehiclePower(p.lv, machine.mode)
-      shoot(machine, p, time, ecs, (m) => hit(m, damage), sparks)
+      shoot(
+        machine,
+        p,
+        time,
+        ecs,
+        (m) => hit(m, damage),
+        (n) => {
+          fx.push({
+            ...pos(n.x, n.y),
+            machine: true,
+            kind: n.type === '木' ? 'wood' : 'rock',
+            life: 0.8,
+          })
+        },
+      )
+      const end = machine.action!
+      fx.push({
+        ...pos(p.x, p.y),
+        machine: true,
+        kind: 'salvo',
+        life: 0.58,
+        mode: machine.mode,
+        vehicle: !!machine.vehicle,
+        angle: p.angle,
+        altitude: altitude(machine),
+        end: pos(end.x, end.y),
+      })
       p.cd = weaponDelay[machine.mode]
     }
   }
@@ -963,6 +998,7 @@ export function createGame(rollLoot: () => number = Math.random) {
   }
   function park(o: Tank) {
     Object.assign(o, garagePad)
+    o.crossing = o.landedAt = undefined
     o.action = o.shiftAt = undefined
     o.flying = false
     o.lift = 0
@@ -970,7 +1006,7 @@ export function createGame(rollLoot: () => number = Math.random) {
   }
   function transform(o: Tank) {
     if (!o.mode) return say('到营火北侧机械库改装', 'Visit the garage north of the fire.')
-    if (shifting(o, time) || changingAltitude(o)) return
+    if (o.crossing || shifting(o, time) || changingAltitude(o)) return
     o.vehicle = !o.vehicle
     o.shiftAt = time
     o.action = undefined
@@ -979,7 +1015,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     say('变形 · ' + formName(o), 'Change · ' + english(formName(o)))
   }
   function flight(o: Tank) {
-    if (o.mode !== 4 || shifting(o, time) || changingAltitude(o)) return
+    if (o.crossing || o.mode !== 4 || shifting(o, time) || changingAltitude(o)) return
     if (
       o.flying &&
       (!flat(p.x, p.y) ||
@@ -994,7 +1030,7 @@ export function createGame(rollLoot: () => number = Math.random) {
   function ride() {
     if (driver && driver !== p) return say('队友正在驾驶', 'A friend is driving')
     if (!tank) return say('按 B 制造坦克')
-    if (shifting(tank, time)) return
+    if (tank.crossing || shifting(tank, time)) return
     if (driver === p && (tank.flying || tank.lift)) return say('请先降落', 'Land first.')
     if (driver === p && water(p.x, p.y)) return say('请靠岸后下车')
     if (dist(tank, p) > 95) return say('走近战车后按 F')

@@ -7,7 +7,7 @@ import { clearanceTime, garagePad, shiftTime, atGarage, forms, formName, vehicle
 import { command, encoder, decoder } from '../src/party'
 import { mechRig } from '../src/views/mechs'
 import { pos, dist } from '../src/math'
-import { water, limitX } from '../src/terrain'
+import { height, cliff, water, limitX } from '../src/terrain'
 
 function run(g: Game, seconds: number) {
   for (let i = 0; i < Math.round(120 * seconds); i++) g.update(1 / 120)
@@ -200,4 +200,60 @@ test('blades only sweep ahead, and a car uses a ranged shot instead', () => {
   g.press(' ')
   run(g, 0.05)
   assert.ok(far.hp < far.max)
+})
+
+test('walking mechs climb and drop with continuous poses, lock controls and land on clear ground', () => {
+  for (const mode of [1, 2, 3, 4]) {
+    const g = createGame()
+    loadTrial(g, 'climb')
+    const { p, tank } = g.read()
+    tank!.mode = mode
+    const rig = mechRig(new T.Scene(), mode)
+    for (const up of [true, false]) {
+      const key = up ? 'w' : 's'
+      g.input.keys[key] = true
+      for (let i = 0; i < 160 && !tank!.crossing; i++) run(g, 1 / 120)
+      assert.equal(tank!.crossing?.up, up)
+      g.input.keys[key] = false
+      g.press('r')
+      g.press('g')
+      g.press('f')
+      assert.ok(g.read().riding && !tank!.vehicle && !tank!.flying)
+      const y: number[] = []
+      while (tank!.crossing && y.length < 130) {
+        run(g, 1 / 120)
+        const t = g.read().time
+        rig.pose(tank!, t, t, 1 / 120)
+        y.push(rig.root.position.y)
+        assert.equal(dist(tank!, p), 0)
+      }
+      assert.ok(!tank!.crossing && !cliff(p.x, p.y))
+      assert.equal(height(p.x, p.y), up ? 105 : 0)
+      assert.ok(y.every((v, i) => !i || Math.abs(v - y[i - 1]) < 8))
+      if (!up) assert.ok(Math.max(...y) > 116)
+      assert.ok(g.read().fx.some((f) => 'machine' in f && f.kind === 'land'))
+    }
+  }
+})
+
+test('vehicles use ramps and a tree on a ledge blocks climbing until the cannon clears it', () => {
+  const g = createGame()
+  loadTrial(g, 'climb')
+  const { p, tank } = g.read()
+  g.press('r')
+  run(g, 1.3)
+  g.input.keys.w = true
+  run(g, 1.5)
+  assert.equal(height(p.x, p.y), 0)
+  g.press('r')
+  const tree = g.ecs.world.add({ type: '木', x: p.x, y: -185, size: 1, hp: 3, regrow: 0 })
+  run(g, 2)
+  assert.ok(!tank?.crossing && !tank?.vehicle)
+  assert.equal(height(p.x, p.y), 0)
+  g.press(' ')
+  run(g, 0.04)
+  assert.equal(tree.hp, 0)
+  assert.ok(g.read().fx.some((f) => 'machine' in f && f.kind === 'wood'))
+  run(g, 1.12)
+  assert.equal(height(p.x, p.y), 105)
 })

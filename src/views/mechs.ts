@@ -386,15 +386,8 @@ export function mechRig(scene: T.Scene, mode: number) {
       'weapon',
     )
     const flare = light(weapon, heavy ? 0xffb238 : ice)
-    const streak = light(root, heavy ? 0xffd456 : edge, new T.CylinderGeometry(1, 2, 1, 6))
-    return { k, thigh, shin, foot, shoulder, arm, fist, front, rear, plume, weapon, flare, streak }
+    return { k, thigh, shin, foot, shoulder, arm, fist, front, rear, plume, weapon, flare }
   })
-  const ring = light(
-    root,
-    fast ? ice : heavy ? 0xffb036 : edge,
-    new T.RingGeometry(0.86, 1, 48, 1, fast ? 0.32 : 0, fast ? PI - 0.64 : tau),
-  )
-  ring.rotation.x = -PI / 2
   const smoke = [0, 1, 2].map(() => light(root, 0x312e36, new T.IcosahedronGeometry(1)))
   let lastX = 0,
     lastY = 0,
@@ -420,9 +413,17 @@ export function mechRig(scene: T.Scene, mode: number) {
       tuck = smooth(fold, 0, 0.65),
       wheels = smooth(fold, 0.32, 1)
     const lift = smooth(o.lift ?? 0)
-    const motion = speed * (1 - lift) * (1 - body)
+    const path = o.crossing,
+      t = path?.phase ?? 0
+    const vault = sin(t * PI),
+      reach = path?.up ? vault : 0,
+      jump = path && !path.up ? vault : 0
+    const land = sin(PI * clamp((time - (o.landedAt ?? -1)) / 0.31, 0, 1))
+    const crouch = sin(PI * clamp(t / 0.27, 0, 1)) + land
+    const motion = path ? 0 : speed * (1 - lift) * (1 - body)
+    const slash = fast ? sin(PI * clamp(age / 0.29, 0, 1)) * (1 - body) : 0
     const walk = (travel * tau) / 108
-    const bounce = motion * 3 * cos(walk * 2)
+    const bounce = motion * 3 * cos(walk * 2) + 17 * crouch + 6 * slash
     const level = height(o.x, o.y)
     const flareUp = sin(PI * body)
     const elevation = altitude(o) + lift * 4 * sin(clock * 4) + flareUp * 11
@@ -447,7 +448,11 @@ export function mechRig(scene: T.Scene, mode: number) {
     hips.position.set(0, waist, -body * 11)
     hips.rotation.x = -body * 1.45
     chest.position.set(0, shoulderY - 5, -gunKick * 4 + body * 6)
-    chest.rotation.set(body * 1.54 + 0.15 * motion, 0.12 * motion * sin(walk), 0)
+    chest.rotation.set(
+      body * 1.54 + 0.15 * motion + 0.44 * reach + 0.33 * crouch - 0.22 * jump - 0.21 * gunKick,
+      0.12 * motion * sin(walk) + 0.46 * slash * cos(Math.min(age, 0.29) * 11),
+      0.13 * vault * sin(2 * PI * t),
+    )
     chest.scale.set(1 - 0.18 * body, 1, 1 - 0.56 * body)
     head.position.set(0, shoulderY + mix(19, -3, tuck), mix(3, 0, tuck))
     head.rotation.x = -0.18 + 1.6 * tuck
@@ -472,14 +477,17 @@ export function mechRig(scene: T.Scene, mode: number) {
       plume,
       weapon,
       flare,
-      streak,
     } of limbs) {
       const stride = k * motion * sin(walk)
       const hip = v(k * 11, waist, -body * 11)
       const toe = v(
         k * mix(17, flight ? 10 : 16, body),
-        mix(7 + 17 * Math.max(0, k * cos(walk)) * motion + lift * 6, rideY, body),
-        mix(k * 5 + 20 * stride - lift * 17, -39, body),
+        mix(
+          7 + 17 * Math.max(0, k * cos(walk)) * motion + lift * 6 + vault * (16 + k * 10 * cos(t * PI)),
+          rideY,
+          body,
+        ),
+        mix(k * 5 + 20 * stride - lift * 17 + vault * k * 17, -39, body),
       )
       const knee = hinge(hip, toe, v(0.26 * k, 0, 1), 26)
       knee.lerp(v(hip.x, rideY - 4, -22), body)
@@ -496,12 +504,15 @@ export function mechRig(scene: T.Scene, mode: number) {
       shoulder.rotation.set(0, 0, k * flareUp * 0.65)
       shoulder.scale.setScalar(1 - body * (flight ? 0.53 : 0.31))
       arm.position.copy(shoulder.position)
-      arm.rotation.set(mix(stride * 0.52, -1.18, body), 0, k * (1 - body) * 0.21)
+      arm.rotation.set(
+        mix(stride * 0.52 - 2.16 * reach + 0.65 * jump - 0.75 * slash - 0.45 * gunKick, -1.18, body),
+        0,
+        k * (1 - body) * (0.21 + 0.98 * jump + 0.38 * crouch),
+      )
       const elbow = v(0, -25, 0).applyEuler(arm.rotation).add(arm.position)
-      const slash = fast ? sin(PI * clamp(age / 0.29, 0, 1)) * (1 - body) : 0
       fist.position.copy(elbow).lerp(v(k * 19, rideY - 3, 21), body)
       fist.rotation.set(
-        (1 - body) * (fast ? 0.25 : 0.52) + 0.3 * stride - 0.52 * slash,
+        (1 - body) * (fast ? 0.25 : 0.52) + 0.3 * stride - 0.52 * slash - 1.5 * reach,
         k * (0.14 - 1.2 * slash),
         0,
         'YXZ',
@@ -540,42 +551,12 @@ export function mechRig(scene: T.Scene, mode: number) {
           mix(heavy ? 98 : 66, rideY + (heavy ? 20 : flight ? -3 : 23), body),
           mix(heavy ? 5 : 12, flight ? 0 : 9, body) - gunKick * 9,
         )
-        weapon.rotation.x = -(1 - body) * 0.05
+        weapon.rotation.x = -(1 - body) * (0.05 + 0.2 * gunKick + 0.7 * reach)
       }
       const tip = fast ? 0 : heavy ? 66 : 39
       flare.position.z = tip
       flare.visible = (!fast || !!o.vehicle) && age < 0.12
       flare.scale.setScalar(13 * clamp(1 - age / 0.12, 0, 1))
-      streak.visible = age < 0.15 && (!fast || !!o.vehicle)
-      if (streak.visible && o.action) {
-        const from = fast ? v(k * 19, rideY, 46) : weapon.position.clone().add(v(0, 0, tip))
-        const to = v(
-          o.action.x - o.x,
-          height(o.action.x, o.action.y) + 16 - level - elevation,
-          o.action.y - o.y,
-        ).applyQuaternion(root.quaternion.clone().invert())
-        span(
-          streak,
-          from.clone().lerp(to, clamp(age / 0.15 - 0.47, 0, 1)),
-          from.clone().lerp(to, Math.min(1, age / 0.15 + 0.16)),
-          1,
-        )
-      }
-    }
-    ring.visible = !!o.action && age < 0.32 && !(fast && o.vehicle)
-    if (ring.visible && o.action) {
-      const u = age / 0.32
-      ring.material.opacity = sin(PI * u) * 0.8
-      if (fast) ring.position.set(0, 36, 0)
-      else
-        ring.position
-          .set(
-            o.action.x - o.x,
-            height(o.action.x, o.action.y) + 6 - level - elevation,
-            o.action.y - o.y,
-          )
-          .applyQuaternion(root.quaternion.clone().invert())
-      ring.scale.setScalar(fast ? 90 + 42 * u : 10 + (heavy ? 138 : 33) * u)
     }
   }
   return { root, pose }
