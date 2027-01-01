@@ -2,7 +2,8 @@ import {
   scene,
   center,
   denRadius,
-  denNodes,
+  arenaRadius,
+  arenaNodes,
   pullTime,
   perfectZone,
   meter,
@@ -110,6 +111,7 @@ export function createGame(
   visitor?: Player,
   practice?: ArenaSetup & { controls?: Controls },
 ) {
+  const roomRadius = practice ? arenaRadius : denRadius
   const isolated = !!visitor || !!practice
   const arena = practice
     ? { enemy: practice.enemy, health: 0, damage: 0, result: null as 'won' | 'lost' | null }
@@ -402,9 +404,10 @@ export function createGame(
           world.add(mate)
         }
       } else {
-        const m = enemy(center.x, center.y - 92, practice.enemy)
+        const m = enemy(center.x, center.y - 168, practice.enemy)
         m.alertedUntil = Infinity
       }
+      for (const foe of mobs) foe.training = true
       arena.health = mobs.reduce((n, m) => n + m.max, 0)
       return
     }
@@ -1067,8 +1070,8 @@ export function createGame(
       fx.push({ ...pos(p.x, p.y), machine: true, kind: 'land', life: 0.55 })
     if (locked) p.vx = p.vy = 0
     else movePlayer(p, machine, dx, dy, dt, time)
-    if (isolated && dist(p, center) > denRadius)
-      Object.assign(p, along(center, p, denRadius / dist(p, center)))
+    if (isolated && dist(p, center) > roomRadius)
+      Object.assign(p, along(center, p, roomRadius / dist(p, center)))
     if (!isolated)
       for (const site of sites) {
         if (
@@ -1236,7 +1239,8 @@ export function createGame(
     advanceSpines(dt)
     if (arena) {
       for (const m of mobs)
-        if (dist(m, center) > denRadius) Object.assign(m, along(center, m, denRadius / dist(center, m)))
+        if (dist(m, center) > roomRadius)
+          Object.assign(m, along(center, m, roomRadius / dist(center, m)))
       if (!alive(p)) {
         arena.result = 'lost'
         return
@@ -1434,7 +1438,7 @@ export function createGame(
       for (let i = 0; i < 12; i++) {
         const a = Math.PI * 0.86 + (i * tau) / 12
         const exit = pos(tank.x + 67 * Math.cos(a), tank.y + 67 * Math.sin(a))
-        if (arena && dist(exit, center) > denRadius) continue
+        if (arena && dist(exit, center) > roomRadius) continue
         if (!inBounds(exit.x, exit.y) || obstruction(tank, exit, cover, 14) !== Infinity) continue
         if (
           [0.25, 0.5, 0.75, 1].some((f) => {
@@ -1879,7 +1883,7 @@ export function createGame(
     if (
       at &&
       (visitor || (arena && heroes[p.hero].skills[slot] === 'blink')) &&
-      dist(at, center) > denRadius
+      dist(at, center) > roomRadius
     )
       return false
     if (
@@ -1986,7 +1990,7 @@ export function createGame(
       workshop,
       bag: p.bag,
       arena,
-      nodes: arena ? denNodes : nodes,
+      nodes: arena ? arenaNodes : nodes,
       respawns,
       drops,
       looted,

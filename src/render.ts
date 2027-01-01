@@ -1,4 +1,4 @@
-import { center, denRadius, pullTime } from './den'
+import { center, arenaRadius, denRadius, pullTime } from './den'
 import { weaponName } from './weapons'
 import type { SkillAim } from './skillStick'
 import { bossMagic } from './views/bossMagic'
@@ -87,9 +87,9 @@ window.addEventListener('resize', () => {
   zoom = cameraScale()
 })
 const vertical = Math.sqrt(1 - Y * Y)
-let arenaCamera = false
+let arenaCamera: Point | undefined
 export const project = (o: Point, p: Point, lift = 0) => {
-  if (arenaCamera) p = center
+  if (arenaCamera) p = arenaCamera
   return pos(
     W / 2 + (o.x - p.x) * zoom,
     H / 2 +
@@ -98,7 +98,7 @@ export const project = (o: Point, p: Point, lift = 0) => {
 }
 // Walk the camera ray from the highest possible point to the visible floor.
 export function pick(p: Point, o: Point = mouse) {
-  if (arenaCamera) p = center
+  if (arenaCamera) p = arenaCamera
   const x = p.x + (o.x - W / 2) / zoom
   const y = p.y + ((o.y - H / 2) / zoom - (height(p.x, p.y) + cameraLift) * vertical) / Y
   for (let z = 106; z > 0; z -= 1) {
@@ -564,12 +564,17 @@ export function draw(
 ) {
   const { p, base, nodes, mobs, builds, helpers, tank, riding, fx, time, placing } = state
   const arena = state.arena
-  arenaCamera = !!arena
   zoom = arena
-    ? Math.min(W / 640, H / 540, 1.42)
+    ? Math.min(W / 810, H / 660, 1.22)
     : state.visit?.den
       ? Math.min(W / 495, H / 435, 1.72)
       : cameraScale()
+  // Keep the view still near the middle. Pan only as needed to keep room to dodge.
+  if (arena) {
+    const dx = (W / 2 - Math.min(130, W * 0.27)) / zoom,
+      dy = (H / 2 - Math.min(165, H * 0.33)) / (zoom * Y)
+    arenaCamera = pos(clamp(center.x, p.x - dx, p.x + dx), clamp(center.y, p.y - dy, p.y + dy))
+  } else arenaCamera = undefined
   cameraLift = !arena && riding && tank ? altitude(tank) * 0.62 : 0
   const screen = (o: Point) => project(o, p)
 
@@ -596,7 +601,7 @@ export function draw(
     state.respawns,
     state.drops,
     cameraLift,
-    !!arena,
+    arenaCamera,
   )
   for (const gate of state.gates) {
     const a = screen(gate)
@@ -644,20 +649,27 @@ export function draw(
   }
   if (visit?.den || arena) {
     const a = screen(center),
-      r = denRadius * zoom
+      r = (arena ? arenaRadius : denRadius) * zoom
     c.save()
     c.strokeStyle = arena ? '#ffcf75cc' : '#94ffebbb'
     c.lineWidth = 2
     c.beginPath()
     c.ellipse(a.x, a.y, r, r * Y, 0, 0, tau)
     c.stroke()
+    c.save()
+    if (arena) {
+      c.translate(a.x, a.y)
+      c.scale(1, Y)
+      c.translate(-a.x, -a.y)
+    }
     const veil = c.createRadialGradient(a.x, a.y, 0, a.x, a.y, r * 1.65)
     veil.addColorStop(0, '#17183400')
     veil.addColorStop(0.62, '#1424435e')
     veil.addColorStop(1, '#090d21fa')
-    c.rect(W, 0, -W, H)
+    c.rect(W, -H, -W, 3 * H)
     c.fillStyle = veil
     c.fill('evenodd')
+    c.restore()
     for (let i = 0; i < 85; i++) {
       const phase = clock * 0.8 + i
       c.globalAlpha = 0.32 + 0.22 * Math.sin(phase)
@@ -739,7 +751,20 @@ export function draw(
       label((en ? (bot.cargo === '木' ? 'W' : 'Ore') : bot.cargo) + ' 2', a.x, a.y, 11, gold)
     }
   for (let o of [...mobs, ...builds]) {
-    if (Math.abs(o.x - p.x) * zoom > W / 2 + 85) continue
+    if (arena && 'raid' in o) {
+      const target = screen(o)
+      const dx = target.x - W / 2,
+        dy = target.y - H / 2
+      if (Math.abs(dx) > W / 2 - 8 || Math.abs(dy) > H / 2 - 8) {
+        const k = Math.max(Math.abs(dx) / (W / 2 - 17), Math.abs(dy) / (H / 2 - 34))
+        at(W / 2 + dx / k, H / 2 + dy / k, 1, () => {
+          c.rotate(Math.atan2(dy, dx))
+          poly('#461725', 12, 0, -7, -10, -7, 10)
+          poly('#ffae64', 9, 0, -5, -7, -5, 7)
+        })
+      }
+    }
+    if (Math.abs(o.x - (arenaCamera ?? p).x) * zoom > W / 2 + 85) continue
     if (o.tower !== undefined || o.type === '工厂') {
       const a = project(o, p, o.type === '工厂' ? 108 : 172)
       const name = o.tower === undefined ? tr('工厂') : towerName(o.tower, en)

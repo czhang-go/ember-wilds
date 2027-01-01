@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createGame, createArena, type Game, type ArenaSetup } from '../src/simulation'
 import { bossTypes } from '../src/bosses'
 import { roster } from '../src/heroes'
-import { center, denRadius } from '../src/den'
+import { center, arenaRadius, denRadius } from '../src/den'
 import { dist } from '../src/math'
 const setup: ArenaSetup = { hero: 'ranger', mode: 0, enemy: 'target', level: 5 }
 function run(g: Game, seconds: number) {
@@ -19,9 +19,10 @@ test('practice has no raid or survival rewards and cannot alter the paused world
   assert.equal(g.input, main.input)
   assert.notEqual(g.read().p, p)
   g.input.keys.d = true
-  run(g, 3)
+  run(g, 5)
+  assert.ok(dist(center, g.read().p) > denRadius + 150)
   g.input.keys = {}
-  assert.ok(dist(center, g.read().p) <= denRadius + 0.001)
+  assert.ok(dist(center, g.read().p) <= arenaRadius + 0.001)
   run(g, 260)
   assert.equal(g.read().round, 0)
   assert.equal(g.read().mobs.length, 1)
@@ -89,5 +90,37 @@ test('combat freezes on a win or loss. Reset restores the chosen setup', () => {
     run(h, 70)
     assert.equal(h.read().arena?.result, 'lost', enemy)
     assert.ok(!h.read().p.reviveAt)
+  }
+})
+
+test('expanded ring permits long blinks and mech strafing while keeping riders inside', () => {
+  const g = createArena({ ...setup, hero: 'link' })
+  const p = g.read().p
+  Object.assign(p, { x: center.x + 320, y: center.y })
+  assert.equal(g.cast(1, { x: center.x + 465, y: center.y }), false)
+  assert.ok(g.cast(1, { x: center.x + 440, y: center.y }))
+  assert.equal(p.x, center.x + 440)
+  for (const key of ['a', 'd', 'w', 's']) {
+    const h = createArena({ ...setup, mode: 4 })
+    h.input.keys[key] = true
+    run(h, 6)
+    const { p, tank, nodes } = h.read()
+    assert.ok(Math.abs(dist(p, center) - arenaRadius) < 0.01)
+    assert.equal(dist(p, tank!), 0)
+    assert.ok(nodes.every((n) => dist(n, center) > arenaRadius))
+    h.press('f')
+    assert.equal(h.read().riding, false)
+    assert.ok(dist(p, center) <= arenaRadius)
+  }
+})
+test('opponents pursue across the expanded ring instead of resetting to spawn', () => {
+  for (const enemy of ['pack', '牛头人', '王'] as const) {
+    const g = createArena({ ...setup, enemy })
+    const { p, mobs } = g.read()
+    const m = mobs[0]
+    p.y = center.y + 440
+    const before = dist(p, m)
+    run(g, 0.6)
+    assert.ok(dist(p, m) < before - 10, enemy)
   }
 })

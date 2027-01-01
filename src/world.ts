@@ -1,4 +1,4 @@
-import { center, denRadius } from './den'
+import { center, arenaRadius } from './den'
 import { dens, ranks, type Drop } from './hunts'
 import { landmarks } from './views/landmarks'
 import { mobile } from './device'
@@ -196,7 +196,7 @@ export class World {
     respawns: number[],
     drops: Drop[],
     cameraLift = 0,
-    arena = false,
+    arenaFocus?: Point,
   ) {
     const dt = this.last < 0 ? 1 : t - this.last
     this.last = t
@@ -208,7 +208,8 @@ export class World {
     )
       r.setSize(innerWidth, innerHeight, false)
     Object.assign(cam, { left: -w / 2, right: w / 2, top: h / 2, bottom: -h / 2 })
-    const focus = arena ? center : p
+    const arena = !!arenaFocus,
+      focus = arenaFocus ?? p
     if (this.scenery[0]?.visible === arena) for (const o of this.scenery) o.visible = !arena
     const level = height(focus.x, focus.y) + cameraLift
     cam.position.set(focus.x, level + 2200 * this.pitch, focus.y + 2200 * Math.sqrt(1 - this.pitch ** 2))
@@ -219,17 +220,34 @@ export class World {
     for (const m of this.batches.values()) m.count = 0
     if (arena) {
       this.place(center)
-      for (let i = -6; i <= 6; i++)
-        for (let j = -6; j <= 6; j++) {
-          if (Math.hypot(i, j) > 6.3) continue
-          this.add('box', (i + j) % 2 ? 0x475263 : 0x414d5c, i * 40, 0, j * 40, 39.3, 2, 39.3)
+      const tile = arenaRadius / 8
+      for (let i = -8; i <= 8; i++)
+        for (let j = -8; j <= 8; j++) {
+          if (Math.hypot(i, j) > 8.5) continue
+          this.add(
+            'box',
+            (i + j) % 2 ? 0x475263 : 0x414d5c,
+            i * tile,
+            0,
+            j * tile,
+            tile - 0.7,
+            2,
+            tile - 0.7,
+          )
         }
-      for (let i = 0; i < 48; i++) {
-        const a = (i * pi) / 24
-        this.place({ x: center.x + sin(a) * (denRadius + 8), y: center.y + cos(a) * (denRadius + 8) }, a)
-        this.add('box', 0xb58952, 0, 1, 0, 32, 5, 14)
-        this.add('box', 0xfacb76, 0, 2, -14, 31, 2, 2)
-        if (i % 6 !== 0) continue
+      for (let i = 0; i < 80; i++) {
+        const a = (i * pi) / 40
+        this.place(
+          { x: center.x + sin(a) * (arenaRadius + 8), y: center.y + cos(a) * (arenaRadius + 8) },
+          a,
+        )
+        this.add('box', 0xb58952, 0, 1, 0, 37, 5, 16)
+        this.add('box', 0xfacb76, 0, 2, -14, 36, 2, 2)
+        if (i % 10 !== 0) continue
+        this.place(
+          { x: center.x + sin(a) * (arenaRadius + 31), y: center.y + cos(a) * (arenaRadius + 31) },
+          a,
+        )
         this.add('box', 0x303340, 0, 14, 10, 27, 28, 27)
         this.add('box', 0xe8b65a, 0, 28, 10, 28, 5, 28)
         this.add('shard', 0xff8b37, 0, 39, 10, 16, 28 + 6 * sin(8 * t + i), 16)
@@ -251,7 +269,7 @@ export class World {
         }
       }
     }
-    this.updateLandmarks(t, looted)
+    this.updateLandmarks(t, looted, !arena)
     for (const [id, d] of dens.entries()) {
       if (Math.abs(d.x - p.x) > w * 0.5 + 170 || Math.abs(d.y - p.y) > (h / this.pitch) * 0.5 + 230)
         continue
@@ -293,10 +311,10 @@ export class World {
           4,
         )
     }
-    this.woodland.render(nodes, p, w, h, this.pitch)
+    this.woodland.render(nodes, p, w, h, this.pitch, focus)
     this.camp.render(base, workshop, builds, preview, t)
     const visibleMobs = mobs.filter(
-      (m) => Math.abs(m.x - p.x) < w / 2 + 180 && Math.abs(m.y - p.y) * this.pitch < h / 2 + 360,
+      (m) => Math.abs(m.x - focus.x) < w / 2 + 180 && Math.abs(m.y - focus.y) * this.pitch < h / 2 + 360,
     )
     for (const m of visibleMobs)
       if (m.dummy && !(m.frogUntil && m.frogUntil > time)) {

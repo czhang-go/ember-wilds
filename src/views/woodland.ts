@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { randomStream, tau } from '../math'
-import type { Resource, Player } from '../ecs'
+import type { Resource, Player, Point } from '../ecs'
 import { biome, height } from '../terrain'
 
 const V = T.Vector3
@@ -257,11 +257,15 @@ export class WoodlandView {
     this.crystals = new Batch(scene, outcrop(true))
     this.batches = [this.crystals, this.pine, this.birch, this.needles, this.leaves, this.rocks]
   }
-  render(nodes: Resource[], p: Player, w: number, h: number, pitch: number) {
+  render(nodes: Resource[], p: Player, w: number, h: number, pitch: number, focus: Point = p) {
     for (const batch of this.batches) batch.begin()
     const root = this.transform
     for (const o of nodes) {
-      if (o.hp <= 0 || Math.abs(o.x - p.x) > w / 2 + 100 || Math.abs(o.y - p.y) * pitch > h / 2 + 350)
+      if (
+        o.hp <= 0 ||
+        Math.abs(o.x - focus.x) > w / 2 + 100 ||
+        Math.abs(o.y - focus.y) * pitch > h / 2 + 350
+      )
         continue
       const shake =
         p.work?.target === o && p.chips ? Math.sin(p.chips.age * 40) * Math.exp(-p.chips.age * 10) : 0

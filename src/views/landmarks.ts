@@ -265,6 +265,8 @@ function supplyBox() {
   return s.block(brass, 0, 16, 14, 9, 10, 4).block(beam, 0, 15, 17, 3, 5, 1)
 }
 export function landmarks(scene: T.Scene) {
+  const group = new T.Group()
+  scene.add(group)
   const shapes = {
     keep: keep().geometry(),
     sun: sunTemple().geometry(),
@@ -283,7 +285,7 @@ export function landmarks(scene: T.Scene) {
     m.position.set(x, y, z)
     m.castShadow = m.receiveShadow = true
     m.layers.enable(1)
-    scene.add(m)
+    group.add(m)
     return m
   }
   const models = sites.map((s) => {
@@ -309,7 +311,9 @@ export function landmarks(scene: T.Scene) {
       box: mesh(box, c.x, height(c.x, c.y), c.y),
     }
   })
-  return (t: number, looted: ReadonlySet<string>) => {
+  return (t: number, looted: ReadonlySet<string>, visible = true) => {
+    group.visible = visible
+    if (!visible) return
     for (const m of models) {
       if (m.rings) m.rings.rotation.y = t * 0.72
       if (m.lens) m.lens.rotation.y = t * 1.6

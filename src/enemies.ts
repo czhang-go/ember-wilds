@@ -52,7 +52,7 @@ export function special(m: Entity): m is Entity & { type: Specialist } {
 }
 // Wild enemies react to a ranged hit but stop pursuing a retreating ranger.
 export const awareness = (m: Mob, time: number, normal: number) =>
-  (m.alertedUntil ?? 0) > time ? Math.max(390, normal) : normal
+  m.training ? Infinity : (m.alertedUntil ?? 0) > time ? Math.max(390, normal) : normal
 export const webRadius = 68,
   slamRadius = 94,
   rushRadius = 34

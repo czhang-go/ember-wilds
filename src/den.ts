@@ -2,20 +2,25 @@ import type { Player, Mob, Effect, Fallen, Point, Resource, Species, Helper } fr
 import type { Snapshot } from './simulation'
 import { pos, tau } from './math'
 export const center = pos(3000, -1600),
-  denRadius = 248
+  denRadius = 248,
+  arenaRadius = 460
 export const pullTime = 0.95
-export const denNodes: Resource[] = Array.from({ length: 36 }, (_, i) => {
-  const a = (i * tau) / 36,
-    r = 302 + 12 * Math.sin(i * 5)
-  return {
-    ...pos(center.x + r * Math.cos(a), center.y + r * Math.sin(a)),
-    type: Math.sin(a) < 0.08 && i % 3 === 0 ? '木' : '矿',
-    crystal: i % 4 === 0 ? true : undefined,
-    size: Math.sin(a) > 0.08 ? 0.78 : 1.19,
-    hp: 3,
-    regrow: 0,
-  }
-})
+function perimeter(radius: number, count: number): Resource[] {
+  return Array.from({ length: count }, (_, i) => {
+    const a = (i * tau) / count,
+      r = radius + 54 + 12 * Math.sin(i * 5)
+    return {
+      ...pos(center.x + r * Math.cos(a), center.y + r * Math.sin(a)),
+      type: Math.sin(a) < 0.08 && i % 3 === 0 ? '木' : '矿',
+      crystal: i % 4 === 0 ? true : undefined,
+      size: Math.sin(a) > 0.08 ? 0.78 : 1.19,
+      hp: 3,
+      regrow: 0,
+    }
+  })
+}
+export const denNodes = perimeter(denRadius, 36),
+  arenaNodes = perimeter(arenaRadius, 60)
 export type DenFrame = { actor: Player; mobs: Mob[]; fx: Effect[]; fallen: Fallen[]; time: number }
 export type Visit = Point & {
   id: number

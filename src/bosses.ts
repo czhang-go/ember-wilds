@@ -181,7 +181,7 @@ export function bossAI(
         : undefined
     const target =
       rival ??
-      (d <= ((m.alertedUntil ?? 0) > time ? 480 : 365)
+      (m.training || d <= ((m.alertedUntil ?? 0) > time ? 480 : 365)
         ? p
         : (nearest(m, builds, 165) ?? (m.raid ? base : null)))
     if (!target) {

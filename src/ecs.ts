@@ -39,6 +39,7 @@ export type Entity = Point &
     cd?: number
     flash?: number
     dummy?: boolean
+    training?: boolean
     facing?: number
     petCast?: Point & { at: number; heal: boolean }
     glide?: number
