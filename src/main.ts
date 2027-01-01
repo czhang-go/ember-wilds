@@ -205,7 +205,11 @@ function menu(page = 'craft', selected?: Hero) {
     const w = site.defense
     title(
       site.tower === undefined ? '升级箭塔' : towerName(site.tower, en),
-      '<small>' + stats(w.damage, w.interval, w.range) + '</small><p>' + inventory + '</p>',
+      '<small>' +
+        stats(w.damage, w.interval, w.range) +
+        '</small><div class="inventory">' +
+        inventory +
+        '</div>',
     )
     if (site.tower === undefined)
       towers.forEach((spec, i) =>
@@ -627,6 +631,26 @@ function act(k: string) {
     else menu('help')
   }
 }
+// A touch that opens a dialog on pointerup can also synthesize a click
+// on a newly appeared purchase button underneath that finger.
+let pressedInDialog = false
+window.addEventListener(
+  'pointerdown',
+  (e) => {
+    pressedInDialog = dlg.open && dlg.contains(e.target as Node)
+  },
+  true,
+)
+dlg.addEventListener(
+  'click',
+  (e) => {
+    if (e.detail && !pressedInDialog) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+    }
+  },
+  true,
+)
 el('close').onclick = () => dlg.close()
 dlg.oncancel = (e) => {
   if (game.read().over || initial) e.preventDefault()

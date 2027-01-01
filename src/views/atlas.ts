@@ -145,10 +145,9 @@ export function drawAtlas(
   g.restore()
   text(2200, -133, '妖兽山谷', '#ffca78', 30)
   for (const b of state.builds) disc(X(b.x), Y(b.y), 5, b.type === '工厂' ? '#f9bc59' : '#91ffd7')
-  text(10, -219, '机械库', '#f7eac0', 18)
-  text(0, 215, '营火', '#ffcd62', 18)
+  if (!compact) text(10, -315, '机械库', '#f7eac0', 18)
   disc(X(0), Y(0), 11, '#732d17')
-  text(0, 0, '🔥', '#ffb642', 30)
+  text(0, -94, '🔥', '#ffb642', 34)
   for (const m of state.mobs) if (m.raid) disc(X(m.x), Y(m.y), 8, '#ff5f50')
   for (const [id, den] of dens.entries()) {
     const deadline = state.respawns[id]
@@ -197,7 +196,10 @@ export function drawAtlas(
       const tone = actor.hp > 0 ? '#70fffa' : '#c4cacf'
       disc(X(actor.x), Y(actor.y), 13, '#142237')
       disc(X(actor.x), Y(actor.y), 9, tone)
-      text(actor.x, actor.y - 150, 'P' + actor.seat + (actor.hp > 0 ? '' : ' ×'), tone, 29)
+      const side = actor.seat % 2 ? -1 : 1
+      const dx = side * (Math.abs(actor.x) < 240 ? 300 : 165)
+      const dy = actor.seat <= 2 ? -168 : 168
+      text(actor.x + dx, actor.y + dy, 'P' + actor.seat + (actor.hp > 0 ? '' : ' ×'), tone, 29)
     }
   text(state.p.x, state.p.y + 172, (en ? 'You ' : '你 ') + 'P' + state.p.seat, '#ffe38c', 29)
   const x = X(state.p.x),

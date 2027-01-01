@@ -214,6 +214,7 @@ git push -u origin main
 | --- | --- |
 | `npm run typecheck` | 检查游戏、测试、脚本和 Vite 配置的 TypeScript 类型 |
 | `npm test` | 无需浏览器，执行模拟回归测试 |
+| `npm run stress:party` | 四人、500 个敌人、反复施法，统计快照大小与房主编码、加入者解析耗时，不含渲染和网络延迟 |
 | `npm run stress` | 依次模拟 50、200、500 个敌人 |
 | `npm run stress -- 100 500 1000` | 自定义各轮初始敌人数，每轮支持 1 到 2000 |
 

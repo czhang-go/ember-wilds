@@ -671,6 +671,7 @@ export function draw(
   }
   const colors = { player: '#ffdf8e', enemy: '#ff8875', drone: '#71eaff', ally: '#d6fdc4' }
   for (let f of fx) {
+    if (Math.abs(f.x - p.x) * zoom > W / 2 + 650 * zoom) continue
     if ('machine' in f) {
       ordnance(c, f, screen, zoom, Y)
       continue
@@ -734,15 +735,20 @@ export function draw(
       })
     } else line(a.x, a.y - 22 * zoom, b.x, b.y - 20 * zoom, f.color, 3 * zoom)
   }
-  for (let o of mobs.filter((o) => o.raid)) {
+  const indicators = new Set<number>()
+  for (const o of mobs) {
+    if (!o.raid) continue
     let a = screen(o),
       x = clamp(a.x, mobile ? safe.left + 16 : 28, mobile ? safe.right - 16 : W - 28),
       y = clamp(a.y, mobile ? safe.top + 92 : 118, mobile ? safe.bottom - 94 : H - 120)
-    if (a.x !== x || a.y !== y)
-      at(x, y, 1, () => {
-        c.rotate(Math.atan2(a.y - y, a.x - x))
-        poly('#ff6853', 12, 0, -8, -9, -4, 0, -8, 9)
-      })
+    if (a.x === x && a.y === y) continue
+    const sector = Math.floor(x / 26) * 10000 + Math.floor(y / 26)
+    if (indicators.has(sector)) continue
+    indicators.add(sector)
+    at(x, y, 1, () => {
+      c.rotate(Math.atan2(a.y - y, a.x - x))
+      poly('#ff6853', 12, 0, -8, -9, -4, 0, -8, 9)
+    })
   }
   for (const drop of state.drops) {
     const a = screen(drop)
@@ -1028,6 +1034,13 @@ export function towerAt({ builds, p }: Snapshot) {
   }
   return selected
 }
+function raidStatus(state: Snapshot) {
+  const untilNight = DAY_SECONDS / 2 - (state.time % DAY_SECONDS)
+  if (untilNight > 0) return (en ? 'Night in ' : '夜袭倒计时 ') + Math.ceil(untilNight) + 's'
+  let attackers = 0
+  for (const m of state.mobs) if (m.raid) attackers++
+  return (en ? 'Raid · ' : '夜袭 · ') + attackers + (en ? ' foes' : ' 只来敌')
+}
 function locationName(p: Point) {
   return tr(sites.find((site) => dist(p, site) < 150)?.name ?? district(p.x, p.y))
 }
@@ -1136,7 +1149,6 @@ function hud(state: Snapshot, speed: number, active: boolean) {
       poly(gold, 11, 0, -8, -8, -4, 0, -8, 8)
     })
   }
-  let raiders = mobs.filter((o) => o.raid).length
   button(W - 246, 86, 224, 80, 'm')
   panel(W - 246, 86, 224, 80)
   label(
@@ -1152,10 +1164,8 @@ function hud(state: Snapshot, speed: number, active: boolean) {
       ? '按 B 孵化神秘蛋'
       : won
         ? '首领已击败 · 自由探索'
-        : raiders
-          ? en
-            ? 'Enemies left · ' + raiders
-            : '来袭敌人剩余 ' + raiders + ' 只'
+        : round === 4 || state.nextRaid - state.time > 30
+          ? raidStatus(state)
           : en
             ? `Wave ${round + 1} in ${raidTimer}`
             : '第 ' + (round + 1) + ' 关  ·  ' + raidTimer + ' 后遭袭',
@@ -1325,7 +1335,6 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean, aim?: SkillAi
   const calendar = compact ? Math.min(127, width - stats - 104) : 125
   const dayX = x + stats + 5,
     dayMid = dayX + calendar / 2
-  const raiders = mobs.filter((m) => m.raid).length
   panel(x, y, stats, 51, 12)
   if (!slim) at(x + 22, y + 26, 0.59, () => face(c, p.hero))
   const tx = x + (slim ? 7 : 43),
@@ -1370,12 +1379,10 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean, aim?: SkillAi
   label(
     egg
       ? '工坊孵蛋'
-      : raiders
-        ? en
-          ? 'Enemies ' + raiders
-          : '来袭 ' + raiders + ' 只'
-        : won || round === 4
-          ? locationName(p)
+      : won
+        ? locationName(p)
+        : round === 4 || state.nextRaid - state.time > 30
+          ? raidStatus(state)
           : (en ? 'Wave ' : '兽群 ') + raidTimer,
     dayMid,
     y + 40,
@@ -1455,8 +1462,8 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean, aim?: SkillAi
                 ? riding
                   ? tank?.mode
                     ? en
-                      ? 'Tap Change · Fire ahead'
-                      : '点变形切换形态 · 向前攻击'
+                      ? 'Hold Fire to aim'
+                      : '长按锁敌 · 点地面定向攻击'
                     : '左手驾驶 · 右手攻击'
                   : '左手移动 · 长按攻击 · 点按采集'
                 : ttl > 0

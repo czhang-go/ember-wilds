@@ -3,7 +3,7 @@ import { roster, type Hero } from './heroes'
 import type { Game, Snapshot } from './simulation'
 import { command, encoder, guestController, movement } from './party'
 
-const protocol = 'EW1.'
+const protocol = 'EW2.'
 type Signal = {
   id: number
   token: string
@@ -208,6 +208,8 @@ export function createRoom(local: Game, game: Game, events: Events) {
       })
     } else {
       const client = guestController(local, id, (cmd) => {
+        // Flush stick changes before sending attacks or skills on the same ordered channel.
+        if (upstream === peer) sendMotion(channel, performance.now(), true)
         if (channel.readyState === 'open') channel.send(JSON.stringify(cmd))
       })
       peer.present = client.present
@@ -324,6 +326,19 @@ export function createRoom(local: Game, game: Game, events: Events) {
     clearTimeout(peer.timer)
     peer.timer = window.setTimeout(() => drop(peer), 25000)
   }
+  function sendMotion(ch: RTCDataChannel, now: number, urgent = false) {
+    const intent = movement(local.input)
+    const input = JSON.stringify(intent)
+    if (
+      ch.readyState === 'open' &&
+      ch.bufferedAmount < 8192 &&
+      (now - lastFrame > 250 || (input !== lastInput && (urgent || now - lastFrame >= 14)))
+    ) {
+      ch.send(JSON.stringify([...intent, Math.round(performance.now())]))
+      lastInput = input
+      lastFrame = now
+    }
+  }
   async function tick(now: number) {
     if (!links.size) return
     for (const peer of links) {
@@ -341,17 +356,7 @@ export function createRoom(local: Game, game: Game, events: Events) {
     }
     if (upstream) {
       const ch = upstream.channel
-      const intent = movement(local.input)
-      const input = JSON.stringify(intent)
-      if (
-        ch.readyState === 'open' &&
-        ch.bufferedAmount < 8192 &&
-        (now - lastFrame > 250 || (input !== lastInput && now - lastFrame >= 14))
-      ) {
-        ch.send(JSON.stringify([...intent, Math.round(performance.now())]))
-        lastInput = input
-        lastFrame = now
-      }
+      sendMotion(ch, now)
       return
     }
     if (busy || now - lastFrame < 49) return

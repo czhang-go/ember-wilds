@@ -254,3 +254,30 @@ test('guest blends remote players and mobs but preserves authoritative positions
   assert.equal(second.party[0].x, 95)
   assert.equal(motion.present(second, 1100).mobs[0].x, second.mobs[0].x)
 })
+
+test('packed raid frames survive skipped updates and reject malformed compact rows', () => {
+  const host = createGame()
+  host.join(2, 'mage')
+  const mob = host.enemy(110, 100, '棘兽', true)
+  mob.chillUntil = 10
+  mob.valley = true
+  const encode = encoder(host),
+    decode = decoder(createGame().ecs.nodes, 2)
+  const first = decode(encode()).mobs.at(-1)!
+  assert.equal(first.chillUntil, 10)
+  assert.equal(first.valley, true)
+  host.update(0.02)
+  encode()
+  mob.chillUntil = undefined
+  mob.x = 128.125
+  const text = encode()
+  const second = decode(text).mobs.at(-1)!
+  assert.equal(first, second)
+  assert.equal(second.chillUntil, undefined)
+  assert.equal(second.x, 128.1)
+  const bad = JSON.parse(text)
+  bad.mobs.push([1, 2])
+  assert.throws(() => decode(JSON.stringify(bad)))
+  assert.throws(() => decode('{"__proto__":{}}'))
+  assert.throws(() => decode('{"name":"<script>"}'))
+})

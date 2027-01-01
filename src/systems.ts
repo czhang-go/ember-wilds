@@ -91,12 +91,11 @@ export function unitSystems(
         victim: Mob | undefined
       for (const m of mobs) {
         if (m.type === '鹿' || !alive(m)) continue
-        if (m.den !== undefined && !nearest(m, party, 450)) continue
-        const d = dist(target, m)
-        if (d >= range || (b.companion && dist(b, m) >= 350) || obstruction(b, m, cover) !== Infinity)
-          continue
+        const d = (target.x - m.x) ** 2 + (target.y - m.y) ** 2
+        if (d >= range * range || (m.den !== undefined && !nearest(m, party, 450))) continue
+        if ((b.companion && dist(b, m) >= 350) || obstruction(b, m, cover) !== Infinity) continue
         victim = m
-        range = d
+        range = Math.sqrt(d)
       }
       if (!victim) {
         b.cd = 0.12
@@ -135,7 +134,7 @@ export function unitSystems(
         continue
       }
       const step = (m.rootUntil ?? 0) > time ? 0 : (m.chillUntil ?? 0) > time ? dt * 0.5 : dt
-      const p = nearest(m, living) ?? party[0]
+      const p = living.length === 1 ? living[0] : (nearest(m, living) ?? party[0])
       if (m.type === '鹿') {
         if (alive(p) && dist(p, m) < 140) move(m, pos(2 * m.x - p.x, 2 * m.y - p.y), dt * 95)
         continue
@@ -190,8 +189,8 @@ export function unitSystems(
         continue
       }
       if (
-        Math.abs(height(m.x, m.y) - height(t.x, t.y)) > 25 ||
         dist(m, t) > (boss ? 75 : 48) ||
+        Math.abs(height(m.x, m.y) - height(t.x, t.y)) > 25 ||
         obstruction(m, t, cover) !== Infinity
       ) {
         // Late-wave wolves split to approach from the flanks before closing in.

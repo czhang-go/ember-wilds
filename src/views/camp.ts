@@ -6,7 +6,7 @@ import { factoryModel, hearthModel, towerModel, wallModel, workshopModel } from 
 import { garagePad } from '../mechs'
 import { Sculpt } from './sculpt'
 
-type Site = Point & { type: string }
+type Site = Point & { type: string; tower?: number }
 const level = (o: Point) => height(o.x, o.y)
 
 export function wallSpans(o: Point, sites: Site[]) {
@@ -165,13 +165,14 @@ export class CampView {
   private light = new T.PointLight(0xff912d, 18000, 190)
   private factories: Batch
   private previewFactory: Batch
+  private variants = new Map<number, Batch>()
   private towers: Batch
   private walls: Batch
   private previewTower: Batch
   private previewWall: Batch
   private previous: Site[] = []
   private transform = new T.Matrix4()
-  constructor(scene: T.Scene) {
+  constructor(private scene: T.Scene) {
     this.shop.rotation.y = -0.39
     this.shop.add(this.smoke)
     this.hearth.add(this.flame.mesh, this.sparks, this.light)
@@ -225,15 +226,38 @@ export class CampView {
     // A valid preview also turns the adjoining end of an existing palisade.
     const join = preview?.valid && preview.type === '墙'
     const sites = join ? [...builds, preview] : builds
-    if (this.previous.length !== sites.length || sites.some((b, i) => b !== this.previous[i])) {
-      this.previous = sites.slice()
+    if (
+      this.previous.length !== sites.length ||
+      sites.some((b, i) => {
+        const old = this.previous[i]
+        return (
+          old.x !== b.x ||
+          old.y !== b.y ||
+          old.type !== b.type ||
+          old.tower !== ('tower' in b ? b.tower : undefined)
+        )
+      })
+    ) {
+      // Guest snapshots replace building objects even when only HP changed.
+      this.previous = sites.map((b: Site) => ({ type: b.type, x: b.x, y: b.y, tower: b.tower }))
+      for (const batch of this.variants.values()) batch.begin(builds.length)
       this.factories.begin(builds.length)
       this.towers.begin(builds.length)
       this.walls.begin(builds.length * 8)
       for (const b of builds) {
         if (b.type === '工厂') this.factories.add(b, -0.25)
-        else if (b.type === '塔') this.towers.add(b, -0.28)
-        else for (const span of wallSpans(b, sites)) this.walls.add(b, span.yaw, span.scale)
+        else if (b.type === '塔') {
+          if (b.tower === undefined) this.towers.add(b, -0.28)
+          else {
+            let batch = this.variants.get(b.tower)
+            if (!batch) {
+              batch = new Batch(this.scene, towerModel(b.tower))
+              batch.begin(builds.length)
+              this.variants.set(b.tower, batch)
+            }
+            batch.add(b, -0.28)
+          }
+        } else for (const span of wallSpans(b, sites)) this.walls.add(b, span.yaw, span.scale)
       }
     }
     this.previewFactory.begin(1)

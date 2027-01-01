@@ -104,7 +104,7 @@ export function factoryModel() {
   for (let i = 0; i < 6; i++) s.block(i % 2 ? iron : brass, -15 + i * 6, 10, 34, 6, 3, 13)
   return s.geometry()
 }
-export function towerModel() {
+export function towerModel(kind?: number) {
   const s = new Sculpt()
   s.hipRoof(0x615753, -4, 26, 22, 28)
   for (let i = 0; i < 3; i++)
@@ -148,6 +148,38 @@ export function towerModel() {
     .block(0xffad35, 0, 86, 16, 8, 13, 2)
     .block(beam, 0, 98, 0, 74, 4, 74)
     .block(brass, 0, 100, 0, 75, 2, 75)
+  if (kind !== undefined) {
+    const tone = [0x6eefff, 0xc58dff, 0xe26226, 0x81b647, 0xe9ac36][kind]
+    s.block(tone, 0, 104, 0, 69, 7, 69)
+    for (const k of sides) for (const j of sides) s.block(brass, 30 * k, 110, 30 * j, 7, 18, 7)
+    if (kind === 0) {
+      for (const i of [-1, 0, 1]) {
+        const h = i === 0 ? 166 : 148
+        s.rod(0x328aba, v(i * 14, 105, 0), v(i * 20, 127, 0), 6, 12, 5)
+        s.rod(tone, v(i * 20, 127, 0), v(i * 28, h, 0), 12, 0.5, 5)
+      }
+    } else if (kind === 1) {
+      s.rod(iron, v(0, 104, 0), v(0, 145, 0), 11, 6, 8)
+      for (const y of [115, 125, 135]) s.rod(brass, v(0, y, 0), v(0, y + 4, 0), 18, 18, 12)
+      s.oval(tone, 0, 151, 0, 14, 14, 14)
+    } else if (kind === 2) {
+      s.oval(iron, 0, 118, 0, 23, 19, 22)
+      s.rod(iron, v(0, 118, 0), v(47, 141, 0), 15, 12, 10)
+      s.rod(brass, v(38, 137, 0), v(46, 141, 0), 14, 14, 10)
+      s.rod(0x101b24, v(46, 141, 0), v(48, 142, 0), 9, 9, 10)
+    } else if (kind === 3) {
+      for (const z of [-14, 14]) {
+        s.block(beam, 0, 121, z, 57, 10, 9)
+        s.rod(brass, v(-13, 128, z), v(43, 128, z), 3, 2, 6)
+        s.block(tone, 16, 116, z, 9, 8, 30)
+      }
+    } else {
+      s.rod(beam, v(0, 102, 0), v(0, 140, 0), 10, 7, 8)
+      s.rod(brass, v(-17, 132, 0), v(39, 148, 0), 9, 14, 12)
+      s.rod(0x67e9f8, v(39, 148, 0), v(41, 149, 0), 10, 10, 12)
+    }
+    return s.geometry()
+  }
   for (let i = 0; i < 5; i++) s.hipRoof(slate[i], 101 + 6 * i, 38 - i * 7, 29 - i * 7, 7)
   s.rod(beam, v(0, 129, 0), v(0, 157, 0), 2)
     .oval(brass, 0, 157, 0, 3, 3, 3)

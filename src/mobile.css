@@ -399,7 +399,7 @@
   }
 }
 
-dialog:is([data-page='craft'], [data-page='garage']) .inventory {
+dialog:is([data-page='craft'], [data-page='garage'], [data-page='tower']) .inventory {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;

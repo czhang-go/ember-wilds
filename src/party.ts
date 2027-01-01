@@ -40,17 +40,18 @@ export function movement(input: Controls): Command {
 }
 export function command(game: Game, id: number, data: unknown) {
   const input = game.controls(id)
+  const state = game.read()
   if (
     !input ||
     !Array.isArray(data) ||
-    game.read().over ||
-    !game.read().party.some((o) => o.seat === id && o.hp > 0)
+    state.over ||
+    !state.party.some((o) => o.seat === id && o.hp > 0)
   )
     return
   const [op, a, b, c, d] = data
   if (op === 'input') {
     if (typeof a !== 'string' || (b !== null && !point(b)) || !point(d)) return
-    if (Number.isFinite(data[5])) received.set(input, { stamp: data[5], time: game.read().time })
+    if (Number.isFinite(data[5])) received.set(input, { stamp: data[5], time: state.time })
     for (const key of heldKeys) input.keys[key] = a.includes(key)
     input.stick = b ? coords(b) : undefined
     input.held = c === true
@@ -125,7 +126,32 @@ export function encoder(game: Game) {
   let serial = 0
   function mob(o: Mob) {
     if (!ids.has(o)) ids.set(o, ++serial)
-    return { ...o, id: ids.get(o) }
+    const id = ids.get(o)!
+    // Most late-game units are regular raiders. Keep every frame self-contained
+    // so guests can drop stale frames without needing a previous delta.
+    if (o.raid && (o.type === '兽' || o.type === '棘兽') && !o.cast && !o.action && !o.barrage) {
+      return [
+        id,
+        o.type === '兽' ? 0 : 1,
+        Math.round(o.x * 10),
+        Math.round(o.y * 10),
+        o.hp,
+        o.max,
+        Math.round(o.home.x * 10),
+        Math.round(o.home.y * 10),
+        Math.max(0, o.cd),
+        Math.max(0, o.flash),
+        o.facing,
+        o.chillUntil,
+        o.stunUntil,
+        o.rootUntil,
+        o.frogUntil,
+        !!o.valley,
+        !!o.packAttack,
+        o.attackScale,
+      ]
+    }
+    return { ...o, id }
   }
   return () => {
     const s = game.read()
@@ -176,18 +202,60 @@ export function encoder(game: Game) {
   }
 }
 
+// Walk parsed data directly instead of invoking a JSON reviver per coordinate.
+function checkFrame(value: unknown, depth = 0) {
+  if (depth > 32) throw Error('Frame too deep')
+  if (value && typeof value === 'object') {
+    if (Array.isArray(value)) {
+      for (const child of value) checkFrame(child, depth + 1)
+    } else
+      for (const key in value) {
+        if (key === '__proto__' || key === 'prototype' || key === 'constructor')
+          throw Error('Invalid key')
+        checkFrame((value as Record<string, unknown>)[key], depth + 1)
+      }
+  } else if (
+    (typeof value === 'string' && /[<>&]/.test(value)) ||
+    (typeof value === 'number' && !Number.isFinite(value))
+  )
+    throw Error('Invalid data')
+}
+function expandRaider(row: (number | boolean | null)[]) {
+  if (
+    row.length !== 18 ||
+    !row.every((v, i) =>
+      i === 15 || i === 16 ? typeof v === 'boolean' : typeof v === 'number' || (i >= 10 && v === null),
+    )
+  )
+    throw Error('Invalid raider')
+  const [id, type, x, y, hp, max, hx, hy, cd, flash, facing, chill, stun, root, frog, , , scale] =
+    row as number[]
+  return {
+    id,
+    type: type ? '棘兽' : '兽',
+    raid: true,
+    x: x / 10,
+    y: y / 10,
+    hp,
+    max,
+    home: pos(hx / 10, hy / 10),
+    cd,
+    flash,
+    facing: facing ?? undefined,
+    chillUntil: chill ?? undefined,
+    stunUntil: stun ?? undefined,
+    rootUntil: root ?? undefined,
+    frogUntil: frog ?? undefined,
+    valley: !!row[15],
+    packAttack: !!row[16],
+    attackScale: scale ?? undefined,
+  } satisfies Mob & { id: number }
+}
 export function decoder(nodes: Resource[], id: number) {
   let cache = new Map<number, Mob>()
   return (text: string): Snapshot & { harvest: number; ack?: number } => {
-    const s = JSON.parse(text, (key, value) => {
-      if (
-        ['__proto__', 'prototype', 'constructor'].includes(key) ||
-        (typeof value === 'string' && /[<>&]/.test(value)) ||
-        (typeof value === 'number' && !Number.isFinite(value))
-      )
-        throw Error('Invalid data')
-      return value
-    })
+    const s = JSON.parse(text)
+    checkFrame(s)
     if (
       s.nodes.length !== nodes.length ||
       !Array.isArray(s.drops) ||
@@ -198,7 +266,8 @@ export function decoder(nodes: Resource[], id: number) {
     )
       throw Error('Map mismatch')
     const next = new Map<number, Mob>()
-    function restore(m: Mob & { id: number }) {
+    function restore(row: (Mob & { id: number }) | (number | boolean | null)[]) {
+      const m = Array.isArray(row) ? expandRaider(row) : row
       const live = cache.get(m.id) ?? m
       if (live !== m) {
         for (const k of Object.keys(live)) if (!Object.hasOwn(m, k)) Reflect.deleteProperty(live, k)

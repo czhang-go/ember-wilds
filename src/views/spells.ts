@@ -17,8 +17,17 @@ export function magic(
 ) {
   const { p, mobs, time, helpers } = state
   c.save()
+  const transform = c.getTransform()
+  const margin = 600 * zoom
   function at(point: Point, fn: () => void) {
     const v = screen(point)
+    if (
+      v.x < -margin ||
+      v.y < -margin ||
+      v.x * transform.a > c.canvas.width + margin * transform.a ||
+      v.y * transform.d > c.canvas.height + margin * transform.d
+    )
+      return
     c.save()
     c.translate(v.x, v.y)
     c.scale(zoom, zoom)

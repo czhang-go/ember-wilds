@@ -6,8 +6,9 @@ export const tau = Math.PI * 2,
 export const pos = (x: number, y: number) => ({ x, y })
 export function nearest<T extends Point>(a: Point, list: readonly T[], r = Infinity) {
   let b: T | undefined
+  r *= r
   for (const o of list) {
-    const d = dist(a, o)
+    const d = (a.x - o.x) ** 2 + (a.y - o.y) ** 2
     if (d < r) {
       b = o
       r = d

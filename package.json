@@ -12,7 +12,8 @@
     "phone": "npm run build && node scripts/phone.mjs",
     "predeploy": "npm test && npm run build",
     "deploy": "npm run deploy:assets --",
-    "deploy:assets": "npm exec --yes --package=node@22.22.0 --package=wrangler@4.177.0 -- wrangler deploy"
+    "deploy:assets": "npm exec --yes --package=node@22.22.0 --package=wrangler@4.177.0 -- wrangler deploy",
+    "stress:party": "node --import tsx scripts/stressParty.ts"
   },
   "dependencies": {
     "miniplex": "^2.0.0",

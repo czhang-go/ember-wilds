@@ -21,7 +21,7 @@ test('bad room codes are rejected before registering a guest', async () => {
 test('the same site resolves a code consistently and distinct sites have separate rooms', () => {
   const site = 'https://my--game.pages.dev'
   const id = roomAddress('M4RT', site)
-  assert.match(id, /^ember-v1-[a-z0-9]+-M4RT$/)
+  assert.match(id, /^ember-v2-[a-z0-9]+-M4RT$/)
   assert.equal(roomAddress(normalizeCode('m4rt'), site), id)
   assert.notEqual(roomAddress('M4RT', 'https://other.pages.dev'), id)
   assert.notEqual(roomAddress('M4RT', site + ':4173'), id)
