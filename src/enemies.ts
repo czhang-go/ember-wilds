@@ -100,6 +100,7 @@ export function enemySkills(
     let stop = obstruction(m, next, cover, 14)
     let victim: Target | undefined
     for (const o of [...builds, base, ...party, ...ecs.helpers]) {
+      if ('visit' in o && o.visit) continue
       const u = contact(m, next, o, rushRadius)
       if (alive(o) && u < stop && clear(m, o)) {
         stop = u
@@ -140,7 +141,7 @@ export function enemySkills(
     if (kind === '霜网') {
       m.action = { ...aim, at: time }
       for (const p of party)
-        if (alive(p) && clear(m, p) && dist(p, aim) <= webRadius) {
+        if (!p.visit && alive(p) && clear(m, p) && dist(p, aim) <= webRadius) {
           damage(p, denDamage(m, attacks.霜网蛛.web))
           p.slowedUntil = time + 2.6
         }
@@ -175,7 +176,7 @@ export function enemySkills(
     if (m.recovery > 0 || m.cd > 0) return false
     const skill = attacks.王.quake
     const target =
-      alive(player) && dist(m, player) <= skill.range
+      !player.visit && alive(player) && dist(m, player) <= skill.range
         ? player
         : (nearest(m, builds, 75) ?? (m.raid ? base : null))
     if (!target || dist(m, target) > skill.range) return false
@@ -199,7 +200,8 @@ export function enemySkills(
     const moveTo = (goal: Point) => nav.travel(m, goal, dt * speed, time, swims)
     const visible = (o: Point) => clear(m, o)
     const playerRange = awareness(m, time, (m.luredUntil ?? 0) > time ? 550 : m.raid ? 190 : 310)
-    let target: Target | null = alive(p) && dist(m, p) < playerRange ? p : m.raid ? base : null
+    let target: Target | null =
+      !p.visit && alive(p) && dist(m, p) < playerRange ? p : m.raid ? base : null
     if (giant) target = nearest(m, builds, 260) ?? target
     else target = nearest(m, builds, 63) ?? target
     if (moth) {

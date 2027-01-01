@@ -28,6 +28,8 @@ import {
   type LoadStep,
   draw,
 } from './render'
+import { denUI } from './denUI'
+import { pullTime } from './den'
 import { portalUI } from './portalUI'
 import { gateNames } from './portals'
 import { createGame, costs, forms, DAY_SECONDS } from './simulation'
@@ -122,7 +124,10 @@ const room = createRoom(local, game, {
   },
 })
 dlg.addEventListener('close', () => {
-  if (!dlg.open) room.cancel()
+  if (!dlg.open) {
+    room.cancel()
+    if (dlg.dataset.page === 'portal' && game.read().visit) game.gateAction('leave')
+  }
 })
 const showScreenButton = screenButton()
 const languageButton = el('language')
@@ -152,19 +157,28 @@ function inspectTower() {
   menu('tower')
   return true
 }
+const syncDen = denUI(game)
+let miniOpen = false
 const enter = document.createElement('button')
 enter.id = 'enter-gate'
 enter.hidden = true
 document.body.append(enter)
 function nearGate(s: ReturnType<typeof game.read>) {
-  return s.riding || s.over || s.p.hp <= 0 || s.placing || s.p.targeting !== null
+  return s.visit || s.riding || s.over || s.p.hp <= 0 || s.placing || s.p.targeting !== null
     ? -1
     : s.gates.findIndex((o) => dist(o, s.p) <= 115)
 }
 enter.onclick = () => {
-  if (!dlg.open && nearGate(game.read()) >= 0) menu('portal')
+  const id = nearGate(game.read())
+  if (dlg.open || id < 0) return
+  active = true
+  touch?.reset()
+  input.keys = {}
+  input.held = false
+  game.enterGate(id)
 }
 function menu(page = 'craft', selected?: Hero) {
+  if (game.read().visit && !game.read().over && page !== 'portal') return
   touch?.reset()
   const { p, base, over, kills, round, tank } = game.read()
   const { day, affordable, plan } = game
@@ -210,7 +224,7 @@ function menu(page = 'craft', selected?: Hero) {
   }
   if (page === 'portal' && !over) {
     const state = game.read(),
-      id = nearGate(state)
+      id = state.visit?.id ?? -1
     if (id < 0) {
       dlg.close()
       return
@@ -262,7 +276,7 @@ function menu(page = 'craft', selected?: Hero) {
     if (!p.pets.length)
       el('info').insertAdjacentHTML(
         'beforeend',
-        en ? 'Go west from camp to catch a pet.' : '伙伴 · 到营火西侧星兽巢捕获',
+        en ? 'Look for a hidden star den in the gates.' : '伙伴 · 探索神秘传送门寻找星兽巢',
       )
     p.pets.forEach(({ type, level }, i) => {
       const out = p.activePet === i
@@ -430,7 +444,7 @@ function menu(page = 'craft', selected?: Hero) {
         ? englishHelp(mobile)
         : mobile
           ? `<p>左手拖摇杆移动，右手长按攻击自动锁敌，也可以轻点目标。点左上角头像查看主角，按住技能拖动瞄准，松手施放，拖远取消。轻点指向技能也能再点地面施放。可切换远近武器，吃肉恢复生命。</p><p>停下后点附近的树木、矿石或采集按钮，自动采完一处。移动或再点一次可停止。点箭塔或木墙，拖动选址，点建造确认。木材充足时可以继续铺墙。</p><p>点工坊可制造机器人、购买装备和维修。靠近战车点驾驶，上岸后才能下车。受袭时退到树石后可挡住红刺。</p><p>守住营火，第 3、11、21 天抵御兽群，第 30 天挑战首领。${room.connected ? '' : '菜单打开时暂停，'}刷新会重新开始。</p>`
-          : `<p>守住营火，活到第 30 天并击败裂角兽王。${room.connected ? '营火生命耗尽即失败。' : '阵亡后 60 秒复活，营火熄灭即失败。'}正常速度下每天 2 分钟，昼夜连续推进${room.connected ? '' : '，菜单中暂停'}。</p><p>紫色棘兽会发射红刺。躲到树干或岩石后方，或横向移动闪避。树石也能挡住你的弩箭。按 M 查看地图，按 P 开关性能面板。沿黄土坡登上高地，平坦高地上的箭塔射程从 280 提升到 360。两栖机甲可过湖。滚轮调整视野。WASD 移动，靠近树木或矿石，停下并按住 E，自动用斧头伐木或用矿镐采矿。移动或松开 E 会中断采集。按 V 查看主角，Z、X、C 施放技能，指向技能左键确认，右键取消。按空格普攻，长按连续攻击。R 切换近战和远程，鼠标按住指定方向或目标。打鹿得肉，按 Q 吃肉。击杀野兽得金币与经验。</p><p>1 箭塔，2 木墙，点击附近空地放置，右键取消。靠近已有木墙时可自动接合，虚线圈表示箭塔射程。点击营火北侧的工坊或按 B 打开工坊，可远程建造、购买或维修。靠近坦克按 F 上下车。机甲特性随攻击或移动自动生效。</p><p>第 3、11、21 天迎战兽群，留意屏幕边缘红色方向标。营火西侧星兽巢可捕获伙伴，打开装备放出。刷新会重新开始。</p>`,
+          : `<p>守住营火，活到第 30 天并击败裂角兽王。${room.connected ? '营火生命耗尽即失败。' : '阵亡后 60 秒复活，营火熄灭即失败。'}正常速度下每天 2 分钟，昼夜连续推进${room.connected ? '' : '，菜单中暂停'}。</p><p>紫色棘兽会发射红刺。躲到树干或岩石后方，或横向移动闪避。树石也能挡住你的弩箭。按 M 查看地图，按 P 开关性能面板。沿黄土坡登上高地，平坦高地上的箭塔射程从 280 提升到 360。两栖机甲可过湖。滚轮调整视野。WASD 移动，靠近树木或矿石，停下并按住 E，自动用斧头伐木或用矿镐采矿。移动或松开 E 会中断采集。按 V 查看主角，Z、X、C 施放技能，指向技能左键确认，右键取消。按空格普攻，长按连续攻击。R 切换近战和远程，鼠标按住指定方向或目标。打鹿得肉，按 Q 吃肉。击杀野兽得金币与经验。</p><p>1 箭塔，2 木墙，点击附近空地放置，右键取消。靠近已有木墙时可自动接合，虚线圈表示箭塔射程。点击营火北侧的工坊或按 B 打开工坊，可远程建造、购买或维修。靠近坦克按 F 上下车。机甲特性随攻击或移动自动生效。</p><p>第 3、11、21 天迎战兽群，留意屏幕边缘红色方向标。探索神秘传送门，在星兽巢捕获伙伴，打开装备放出。刷新会重新开始。</p>`,
     )
     el('info').insertAdjacentHTML(
       'afterbegin',
@@ -639,13 +653,18 @@ function englishHelp(phone: boolean) {
     <p>Stand by a tree or rock. Hold E to gather. Hunt deer for meat. Press Q to eat. Beat enemies to get gold and level up.</p>
     <p>Press 1 for a tower or 2 for a wall. Click a clear spot to build. Right-click to stop. Press B to open the shop. Press F near your tank to get in or out.</p>
     <p>Press M for the map. Scroll to zoom. Press P for game stats.</p>`
-  return `<p><b>Keep the fire lit!</b> Fight off enemies on days 3, 11 and 21. Beat the boss on day 30. Go west from the fire to catch a pet.</p>${play}
+  return `<p><b>Keep the fire lit!</b> Fight off enemies on days 3, 11 and 21. Beat the boss on day 30. Find a gate to catch a pet.</p>${play}
     <p>Hide behind rocks or trees to block shots. They block your shots too. Towers on hills can shoot farther. The Water Bot can cross lakes.</p>
     <p>One day takes 2 minutes at normal speed. ${room.connected ? '' : 'Menus pause the game. '}If you reload the page, you start over.</p>`
 }
 
 function act(k: string) {
   if (dlg.open || (!alive(game.read().p) && !['m', 'h', 'escape', 'p'].includes(k))) return
+  if (game.read().visit) {
+    if (k === 'escape') game.gateAction('leave')
+    else if ([' ', 'r', 'q', ...skillKeys].includes(k)) game.press(k)
+    return
+  }
   if (k === 'p') {
     meter.toggle()
     return
@@ -700,6 +719,11 @@ dlg.oncancel = (e) => {
 window.onkeydown = (e) => {
   if (document.getElementById('boot')) return
   let k = e.key.toLowerCase()
+  if (!dlg.open && game.read().visit?.species && k === ' ') {
+    e.preventDefault()
+    if (!e.repeat) el('throw').click()
+    return
+  }
   if (dlg.open) {
     if (
       dlg.dataset.page !== 'lobby' &&
@@ -808,7 +832,7 @@ function paint(state = game.read()) {
   if (!enter.hidden) {
     enter.disabled = state.p.wins[gate] === Math.floor(state.time / DAY_SECONDS) + 1
     const caption =
-      tr(gateNames[gate]) +
+      (en ? 'Mystery gate' : '神秘传送门') +
       (enter.disabled ? (en ? ' · Back tomorrow' : ' · 明天再来') : en ? ' · Enter' : ' · 进入')
     if (enter.textContent !== caption) enter.textContent = caption
   }
@@ -835,6 +859,14 @@ function frame(now: number) {
     }
     const rendered = performance.now()
     const state = game.read()
+    syncDen(state)
+    if (!state.visit) {
+      miniOpen = false
+      if (dlg.open && dlg.dataset.page === 'portal') dlg.close()
+    } else if (!miniOpen && state.visit.id !== 0 && state.visit.age >= pullTime && !state.over) {
+      miniOpen = true
+      menu('portal')
+    }
     if (downed !== !alive(state.p)) {
       downed = !alive(state.p)
       touch?.reset()

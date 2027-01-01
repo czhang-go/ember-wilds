@@ -18,7 +18,7 @@ export function normalizeCode(raw: string) {
 export function roomAddress(code: string, origin: string) {
   let site = 2166136261
   for (const c of origin) site = Math.imul(site ^ c.charCodeAt(0), 16777619)
-  return 'ember-v3-' + (site >>> 0).toString(36) + '-' + code
+  return 'ember-v4-' + (site >>> 0).toString(36) + '-' + code
 }
 const settings = { config: { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] } }
 export type Wire = { channel: RTCDataChannel; close: () => void }
@@ -82,7 +82,7 @@ export async function listRoom(
     })
     peer.on('call', (call) => call.close())
     peer.on('connection', (conn) => {
-      if (!accepting || conn.serialization !== 'raw' || conn.label !== 'camp-v3') {
+      if (!accepting || conn.serialization !== 'raw' || conn.label !== 'camp-v4') {
         conn.close()
         return
       }
@@ -132,7 +132,7 @@ export async function findRoom(code: string, hero: Hero, signal: AbortSignal) {
     peer.on('connection', (incoming) => incoming.close())
     peer.on('call', (call) => call.close())
     const conn = peer.connect(roomAddress(target, location.origin), {
-      label: 'camp-v3',
+      label: 'camp-v4',
       serialization: 'raw',
       reliable: true,
     })

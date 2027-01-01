@@ -3,7 +3,7 @@ import { roster, type Hero } from './heroes'
 import type { Game, Snapshot } from './simulation'
 import { command, encoder, guestController, movement } from './party'
 
-const protocol = 'EW3.'
+const protocol = 'EW4.'
 type Signal = {
   id: number
   token: string

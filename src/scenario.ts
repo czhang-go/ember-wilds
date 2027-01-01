@@ -36,7 +36,8 @@ export const tours = new Map([
 export function loadTrial(game: Game, key: string | null) {
   const { p, nodes, mobs, bag, helpers } = game.read()
   if (key && ['den', 'glow', 'gems', 'well'].includes(key)) {
-    const { x, y } = game.read().gates[['den', 'glow', 'gems', 'well'].indexOf(key)]
+    const gate = game.read().gates[['den', 'glow', 'gems', 'well'].indexOf(key)]
+    const { x, y } = Object.assign(gate, { x: 142, y: 92 })
     Object.assign(p, { x: x + 65, y })
     return true
   }

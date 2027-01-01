@@ -1,3 +1,4 @@
+import { scene } from './den'
 import { forged, type Weapon } from './weapons'
 import type { Controls, Mob, Point, Resource } from './ecs'
 import { manaCosts, heroes, roster, skillKeys, skills, type Hero } from './heroes'
@@ -19,6 +20,8 @@ type Command =
   | ['equip', Weapon]
   | ['buy', string, number[]]
   | ['gate', number, string]
+  | ['enter', number]
+  | ['visit', string, number?]
   | ['pet', number]
   | ['stop']
 
@@ -43,7 +46,7 @@ export function movement(input: Controls): Command {
 }
 export function command(game: Game, id: number, data: unknown) {
   const input = game.controls(id)
-  const state = game.read()
+  const state = game.raw()
   if (
     !input ||
     !Array.isArray(data) ||
@@ -62,7 +65,14 @@ export function command(game: Game, id: number, data: unknown) {
     return
   }
   game.asGuest(id, () => {
+    if (game.raw().visit && !['gate', 'visit', 'attack', 'skill', 'key', 'stop'].includes(op)) return
     switch (op) {
+      case 'enter':
+        game.enterGate(a)
+        break
+      case 'visit':
+        game.gateAction(a, b)
+        break
       case 'key':
         if (['r', 'q', 'f', 'g', ' '].includes(a)) game.press(a)
         break
@@ -164,7 +174,7 @@ export function encoder(game: Game) {
     return { ...o, id }
   }
   return () => {
-    const s = game.read()
+    const s = game.raw()
     const messages = s.party.map((actor) => {
       let { notice, noticeEn, ttl } = s
       if (actor.seat !== 1)
@@ -185,6 +195,7 @@ export function encoder(game: Game) {
     return JSON.stringify(
       {
         ...s,
+        visit: undefined,
         p: undefined,
         bag: undefined,
         keys: undefined,
@@ -331,14 +342,31 @@ export function guestController(local: Game, id: number, send: (cmd: Command) =>
   const { input } = local
   let state: Snapshot
   function receive(text: string) {
-    const frame = decode(text)
-    if (state && frame.p.hp > 0 && state.p.hp > 0 && frame.p.hero === state.p.hero && !frame.riding)
+    const raw = decode(text)
+    raw.visit = raw.p.visit
+    const frame = scene(raw)
+    if (
+      state &&
+      (!!frame.visit !== !!state.visit || !!state.visit?.species !== !!frame.visit?.species)
+    ) {
+      input.keys = {}
+      input.stick = input.harvest = undefined
+      input.held = false
+    }
+    if (
+      state &&
+      !!frame.visit?.den === !!state.visit?.den &&
+      frame.p.hp > 0 &&
+      state.p.hp > 0 &&
+      frame.p.hero === state.p.hero &&
+      !frame.riding
+    )
       frame.p.targeting = state.p.targeting
     frame.keys = input.keys
-    input.harvest = frame.nodes[frame.harvest]
+    input.harvest = frame.nodes[raw.harvest]
     local.mirror(frame)
     if (frame.p.hp <= 0) local.cancel()
-    motion.receive(frame, performance.now(), frame.ack)
+    motion.receive(frame, performance.now(), raw.ack)
     state = frame
   }
   function read() {
@@ -417,6 +445,13 @@ export function guestController(local: Game, id: number, send: (cmd: Command) =>
           return false
         },
       })),
+    enterGate(id) {
+      send(['enter', id])
+      return true
+    },
+    gateAction(action, t) {
+      send(['visit', action, t])
+    },
     finishGate: (id, log) => {
       send(['gate', id, log])
       return true

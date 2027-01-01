@@ -49,3 +49,100 @@ dialog[data-page='portal'] #items {
 .gate-pad button:active {
   background: #376b67;
 }
+#den-exit,
+#capture {
+  position: fixed;
+  z-index: 36;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid #ffd889;
+  color: #fff2c4;
+  background: #101e34f5;
+  box-shadow: 0 4px 24px #06162d80;
+  touch-action: manipulation;
+}
+#den-exit {
+  top: max(12px, env(safe-area-inset-top));
+  padding: 7px 13px;
+  font-size: 14px;
+}
+#capture {
+  bottom: max(14px, env(safe-area-inset-bottom));
+  border-radius: 18px;
+  width: min(94vw, 420px);
+  padding: 14px;
+  text-align: center;
+}
+#capture strong {
+  font-size: 15px;
+}
+#capture button {
+  font-weight: bold;
+  min-width: 38%;
+  margin: 0 4px;
+  touch-action: manipulation;
+}
+#throw {
+  background: #ffda81;
+  color: #32233b;
+}
+#capture .timing {
+  height: 14px;
+  border-radius: 9px;
+  margin: 17px 10px;
+  position: relative;
+  background: linear-gradient(to right, #2c5875, #60c8ae, #2c5875);
+}
+.timing i,
+.timing b {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 100%;
+  transform: translateX(-50%);
+  background: #ffce51;
+  box-shadow: 0 0 12px #ffb632;
+}
+.timing b {
+  top: -6px;
+  height: 26px;
+  background: white;
+  width: 6px;
+  border-radius: 4px;
+  box-shadow: 0 0 5px #122047;
+}
+.in-den
+  #controls
+  :is(
+    .head,
+    .secondary,
+    .board,
+    [data-action='1'],
+    [data-action='2'],
+    [data-action='b'],
+    [data-action='i']
+  ),
+.catching #controls,
+.catching #hero-skills {
+  display: none !important;
+}
+@media (pointer: coarse) {
+  #den-exit {
+    left: auto;
+    right: 10px;
+    transform: none;
+    top: max(58px, env(safe-area-inset-top));
+  }
+}
+@media (max-height: 450px) {
+  #capture {
+    padding: 6px;
+    bottom: 5px;
+  }
+  #capture .timing {
+    margin: 9px 10px;
+  }
+  #capture button {
+    padding: 6px;
+  }
+}

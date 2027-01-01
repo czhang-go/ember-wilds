@@ -287,8 +287,13 @@ export class World {
       this.place(
         o,
         o.facing ?? 0,
-        1,
-        o.reviveAt ? 12 : 28 + sin(t * 5 + o.x * 0.01) * 4 + 5 * flight + 8 * Math.sin(Math.PI * strike),
+        o.follow === undefined ? 1.55 : 1,
+        o.reviveAt
+          ? 12
+          : 28 +
+              sin(t * 5 + o.x * 0.01) * 4 +
+              (o.follow === undefined ? 67 : 5) * flight +
+              8 * Math.sin(Math.PI * strike),
       )
       this.root.rotation.x = 0.28 * flight - 0.45 * Math.sin(Math.PI * strike)
       this.root.rotation.z = 0.08 * sin(t * 4)

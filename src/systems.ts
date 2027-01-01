@@ -160,7 +160,7 @@ export function unitSystems(
   }
   const skills = enemySkills(ecs, nav, p, base, damage, beam, party)
   function enemySystem(dt: number, time: number) {
-    const living = party.filter(alive)
+    const living = party.filter((o) => alive(o) && !o.visit)
     const leaders = mobs.filter((o) => !o.raid && (wildBoss(o.type) || (o.leader && special(o))))
     for (let m of mobs) {
       m.flash -= dt
@@ -201,7 +201,7 @@ export function unitSystems(
         bossTurn(m, m.type, p, dt, time)
         continue
       }
-      const distanceToPlayer = alive(p) ? dist(m, p) : Infinity
+      const distanceToPlayer = !p.visit && alive(p) ? dist(m, p) : Infinity
       if (m.raid && m.type !== '王' && distanceToPlayer < 230) m.luredUntil = time + 6
       const lured = (m.luredUntil ?? 0) > time
       if (!m.cast && m.type !== '王') {

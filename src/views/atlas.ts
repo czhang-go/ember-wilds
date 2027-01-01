@@ -1,4 +1,3 @@
-import { gateNames } from '../portals'
 import { dens, ranks, timeLeft, guardReward } from '../hunts'
 import { dist } from '../math'
 import { en, tr } from '../i18n'
@@ -191,11 +190,10 @@ export function drawAtlas(
     g.restore()
     if (deadline) text(den.x, den.y + 182, timeLeft(deadline, state.time), '#fff4d5', 21)
   }
-  for (const [i, o] of state.gates.entries()) {
-    const color = i ? '#80f9fa' : '#ffcd70'
+  for (const o of state.gates) {
+    const color = '#80f9fa'
     disc(X(o.x), Y(o.y), 15, color)
     disc(X(o.x), Y(o.y), 10, '#312047')
-    text(o.x + (i ? 0 : -290), o.y - 140, tr(gateNames[i]), color, 21)
   }
   for (const drop of state.drops) text(drop.x, drop.y - 110, '✦', '#fff2ae', 33)
   for (const actor of state.party)

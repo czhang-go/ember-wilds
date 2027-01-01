@@ -1,3 +1,4 @@
+import { pullTime } from '../den'
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Player } from '../ecs'
@@ -493,6 +494,17 @@ export class RangerView {
     this.mesh.position.set(p.x, height(p.x, p.y), p.y)
     const spin = p.fields.find((f) => f.kind === 'spin')
     this.mesh.rotation.y = this.yaw + (spin ? spin.age * PI * 5 : 0)
+    if (p.visit) {
+      const u = smooth(p.visit.age / pullTime)
+      this.mesh.visible = u < 1
+      this.mesh.position.set(
+        p.x + (p.visit.x - p.x) * u,
+        height(p.x, p.y) + u * 42 + Math.sin(u * PI) * 26,
+        p.y + (p.visit.y - p.y) * u,
+      )
+      this.mesh.scale.multiplyScalar(1 - u * u)
+      this.mesh.rotation.y += u * PI * 3
+    }
     const phase = work?.phase ?? 0,
       down = smooth((phase - 0.39) / 0.23)
     const lift = smooth(phase / 0.39) * (1 - down),

@@ -1,4 +1,4 @@
-import { gateNames } from './portals'
+import { center, denRadius, pullTime } from './den'
 import { weaponName } from './weapons'
 import type { SkillAim } from './skillStick'
 import { bossMagic } from './views/bossMagic'
@@ -461,6 +461,7 @@ export function draw(
   aim?: SkillAim,
 ) {
   const { p, base, nodes, mobs, builds, helpers, tank, riding, fx, time, placing } = state
+  zoom = state.visit?.den ? Math.min(W / 495, H / 435, 1.72) : cameraScale()
   cameraLift = riding && tank ? altitude(tank) * 0.62 : 0
   const screen = (o: Point) => project(o, p)
 
@@ -488,10 +489,10 @@ export function draw(
     state.drops,
     cameraLift,
   )
-  for (const [id, gate] of state.gates.entries()) {
+  for (const gate of state.gates) {
     const a = screen(gate)
     if (a.x < -75 || a.y < -75 || a.x > W + 75 || a.y > H + 120) continue
-    const tone = id ? '#80f9fa' : '#ffcd70'
+    const tone = '#80f9fa'
     c.save()
     c.translate(a.x, a.y)
     c.scale(zoom, zoom)
@@ -509,8 +510,97 @@ export function draw(
     c.ellipse(0, -34, 31, 42, 0, 0, tau)
     c.stroke()
     c.restore()
-    label(['✦', '➤', '◆', '▼'][id], a.x, a.y - 34 * zoom, 18, tone)
-    label(tr(gateNames[id]), a.x, a.y - 80 * zoom - 7, 12, tone)
+    label('✦', a.x, a.y - 34 * zoom, 18, tone)
+  }
+  const visit = state.visit
+  if (visit && visit.age < pullTime) {
+    const u = visit.age / pullTime,
+      a = screen(visit)
+    c.save()
+    for (let i = 0; i < 40; i++) {
+      const f = (u + i / 40) % 1,
+        r = zoom * (1 - f) ** 2 * 220,
+        theta = f * tau * 1.3 + i * 2.4
+      c.globalAlpha = Math.sin(f * Math.PI)
+      glow(
+        a.x + r * Math.cos(theta),
+        a.y - 34 * zoom + r * Math.sin(theta) * Y,
+        9,
+        i % 3 ? '#8fffee' : '#ffe0a9',
+      )
+    }
+    c.globalAlpha = u ** 6
+    glow(a.x, a.y, Math.max(W, H) * 1.4, '#acfff7')
+    c.restore()
+  }
+  if (visit?.den) {
+    const a = screen(center),
+      r = denRadius * zoom
+    c.save()
+    c.strokeStyle = '#94ffebbb'
+    c.lineWidth = 2
+    c.beginPath()
+    c.ellipse(a.x, a.y, r, r * Y, 0, 0, tau)
+    c.stroke()
+    const veil = c.createRadialGradient(a.x, a.y, 0, a.x, a.y, r * 1.65)
+    veil.addColorStop(0, '#17183400')
+    veil.addColorStop(0.62, '#1424435e')
+    veil.addColorStop(1, '#090d21fa')
+    c.rect(W, 0, -W, H)
+    c.fillStyle = veil
+    c.fill('evenodd')
+    for (let i = 0; i < 85; i++) {
+      const phase = clock * 0.8 + i
+      c.globalAlpha = 0.32 + 0.22 * Math.sin(phase)
+      const x = (i * 179.72) % W,
+        y = H - ((i * 83.8 + clock * 12) % H)
+      if (Math.hypot(x - a.x, (y - a.y) / Y) > r) oval(x, y, 1.4, 1.4, '#bef5ff')
+    }
+    c.globalAlpha = 1
+    c.restore()
+    for (let j = 0; j < 24; j++) {
+      const t = (j * tau) / 24
+      glow(
+        a.x + Math.cos(t) * r,
+        a.y + Math.sin(t) * r * Y - 8 - 6 * Math.sin(clock * 4 + j),
+        8,
+        '#92ffdd',
+      )
+    }
+    const m = mobs[0]
+    if (m) {
+      const h = project(m, p, 142)
+      bar(h.x - 55, h.y, 110, 8, m.hp / m.max, '#ff8465')
+      label(en ? 'Star guard' : '星巢守卫', h.x, h.y - 11, 14, '#fff1bd')
+    }
+    if (visit.ball) {
+      const t = visit.age - visit.ball.at,
+        u = clamp(t / 0.4, 0, 1),
+        from = project(p, p, 35)
+      const shake = Math.sin(clamp((t - 0.53) / 0.9, 0, 1) * tau * 2) * 0.42
+      const x = from.x + (a.x - from.x) * u + shake * 12,
+        y = from.y + (a.y - 18 - from.y) * u - 65 * Math.sin(u * Math.PI)
+      if (t < 1.54 || visit.ball.won) {
+        glow(x, y, 36, '#ffc967bb')
+        at(x, y, 1, () => {
+          c.rotate(shake + u * tau)
+          oval(0, 0, 15, 15, '#ffe9ac')
+          oval(0, 0, 12, 12, '#4e3396')
+          label('✦', 0, 0, 19, '#fff1a2')
+        })
+      }
+      if (t > 1.54)
+        for (let j = 0; j < 12; j++) {
+          const theta = (j * tau) / 12,
+            r = (t - 1.54) * 150
+          glow(
+            x + Math.cos(theta) * r,
+            y + Math.sin(theta) * r,
+            12,
+            visit.ball.won ? '#ffe984' : '#89fafa',
+          )
+        }
+    }
   }
   // Keep the canopy opaque. Only indicate where the ranger is when leaves cross the camera ray.
   if (
@@ -602,14 +692,15 @@ export function draw(
     const y = a.y - nameHeight(target.type) * zoom - 9 - (target.cast ? 20 : 0)
     poly('#7cecff', a.x - 5, y - 5, a.x + 5, y - 5, a.x, y + 1)
   }
-  for (const site of sites) {
-    if (state.looted.has(site.name)) continue
-    const a = project(chest(site), p, 32)
-    if (a.x < 0 || a.x > W || a.y < 0 || a.y > H) continue
-    const y = a.y - 8 + Math.sin(clock * 3) * 2
-    glow(a.x, y, 16, '#ffcc5f8a')
-    label('✦', a.x, y, 16, '#fff0a6')
-  }
+  if (!visit)
+    for (const site of sites) {
+      if (state.looted.has(site.name)) continue
+      const a = project(chest(site), p, 32)
+      if (a.x < 0 || a.x > W || a.y < 0 || a.y > H) continue
+      const y = a.y - 8 + Math.sin(clock * 3) * 2
+      glow(a.x, y, 16, '#ffcc5f8a')
+      label('✦', a.x, y, 16, '#fff0a6')
+    }
   for (const [id, deadline] of state.respawns.entries()) {
     const den = dens[id]
     if (!deadline || dist(den, p) > 460) continue
@@ -624,7 +715,7 @@ export function draw(
     rect(a.x - w / 2, a.y + 20, w, 22, '#0e242ad9', 7)
     label(text, a.x, a.y + 31, 12, '#c8d5d5')
   }
-  if (tracked >= 0) {
+  if (!visit && tracked >= 0) {
     const d = mapTargets[tracked],
       a = screen(d),
       length = dist(d, p)
@@ -987,6 +1078,34 @@ export function draw(
     )
     bar(x - w / 2 + 22, y + 11, w - 44, 6, 1 - left / RESPAWN_SECONDS, mint)
     label((en ? 'Campfire ' : '营火 ') + base.hp + ' / ' + base.max, x, y + 34, 14, cream)
+  } else if (visit?.den) {
+    buttons = []
+    const x = safe.left + 10,
+      y = safe.top + 10
+    panel(x, y, 149, 62, 12)
+    at(x + 24, y + 30, 0.66, () => face(c, p.hero))
+    label((en ? 'Lv.' : '等级 ') + p.lv, x + 48, y + 14, 11, gold, 'left')
+    label(p.hp + '/' + p.max, x + 140, y + 14, 11, cream, 'right')
+    bar(x + 48, y + 23, 92, 9, p.hp / p.max, '#ff8477')
+    bar(x + 48, y + 34, 92, 6, p.mana / 100, '#64d8ff')
+    label(tr('营火') + ' ' + base.hp + '/' + base.max, x + 48, y + 50, 10, cream, 'left')
+    if (!visit.species) {
+      const m = mobs[0]
+      const help = m?.barrage
+        ? en
+          ? 'Dodge the red circles!'
+          : '躲开红圈！'
+        : mobile
+          ? en
+            ? 'Beat the guard'
+            : '击败守卫，捕获星兽'
+          : en
+            ? 'Space · Attack    R · Switch    Z X C · Skills'
+            : '空格 攻击　R 切换　Z X C 技能'
+      const width = textWidth(help, 13) + 26
+      panel(W / 2 - width / 2, H * 0.23 - 15, width, 30, 12, m?.barrage ? '#ff8b78' : gold)
+      label(help, W / 2, H * 0.23, 13, cream)
+    }
   } else if (mobile) phoneHUD(state, speed, active, aim)
   else hud(state, speed, active)
   return info

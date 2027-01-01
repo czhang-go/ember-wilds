@@ -1,3 +1,13 @@
+import {
+  scene,
+  center,
+  denRadius,
+  pullTime,
+  perfectZone,
+  meter,
+  captureChance,
+  type GateAction,
+} from './den'
 import { verifyTrial } from './portals'
 import { towers } from './towers'
 import { weaponName, weaponHit, forge, forged, type Weapon } from './weapons'
@@ -85,7 +95,8 @@ export type Recipe = {
   buy: () => boolean
 }
 
-export function createGame(rollLoot: () => number = Math.random) {
+export function createGame(rollLoot: () => number = Math.random, visitor?: Player) {
+  const rooms = new WeakMap<Player, Game>()
   const ecs = registry()
   const { world, nodes, cover, mobs } = ecs
   let { builds, helpers } = ecs
@@ -294,7 +305,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     guests.clear()
     builds = ecs.builds
     helpers = ecs.helpers
-    p = makePlayer(hero, 1)
+    p = makePlayer(visitor?.hero ?? hero, visitor?.seat ?? 1)
     party.push(p)
     spells = abilities(p, mobs, helpers, cover, hit, say, party, (o) => driver === o)
     base = { type: '营火', x: 0, y: 0, hp: 400, max: 400 }
@@ -334,6 +345,32 @@ export function createGame(rollLoot: () => number = Math.random) {
     ttl = 0
     looted.clear()
     drops.length = respawns.length = 0
+    if (visitor) {
+      for (const key of [
+        'lv',
+        'gun',
+        'max',
+        'hp',
+        'armor',
+        'mana',
+        'bow',
+        'meleeWeapon',
+        'rangedWeapon',
+        'durability',
+        'relics',
+        'arsenal',
+        'xp',
+        'bag',
+      ] as const)
+        Object.assign(p, { [key]: visitor[key] })
+      p.bag = visitor.bag.slice()
+      p.cooldowns = visitor.cooldowns.slice()
+      Object.assign(p, pos(center.x, center.y + 115))
+      const guardian = enemy(center.x, center.y - 80, '牛头人')
+      guardian.max = guardian.hp = 150 + 20 * p.lv
+      guardian.alertedUntil = 310
+      return
+    }
     for (const s of sites)
       world.add({ x: s.x, y: s.y, hp: 1, size: s.kind === 'camp' ? 1.42 : 1.75, type: '地标' })
     for (const n of resources()) world.add(n)
@@ -392,12 +429,12 @@ export function createGame(rollLoot: () => number = Math.random) {
     ] as const)
       enemy(x, y, kind)
     dens.forEach((_, id) => spawnDen(id))
+    const rotation = Math.random() * tau
     gates = [0, 1, 2, 3].map((i) => {
-      const angle = i * 2.094 + Math.random() * 0.9
-      const radius = 650 + Math.random() * 850
-      const at = i
-        ? spawnPoint(radius * Math.cos(angle), radius * Math.sin(angle), 32)
-        : spawnPoint(-210, -30, 24)
+      const angle = rotation + (i * tau) / 4 + Math.random() * 0.65
+      const radius = 500 + Math.random() * 1600
+      let at = spawnPoint(radius * Math.cos(angle), radius * Math.sin(angle), 32)
+      if (!at.x && !at.y) at = spawnPoint(600 * Math.cos(angle), 600 * Math.sin(angle), 24)
       return { ...at, seed: Math.floor(Math.random() * 10000) }
     })
   }
@@ -449,6 +486,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       age: 0,
       duration: bossType(m.type) ? 3.2 : m.type === '岩炉巨像' || m.type === '赤鬃犀' ? 2.2 : 1.8,
     })
+    if (visitor) return
     const den = m.den === undefined ? null : dens[m.den]
     if (source === 'enemy') {
       // A faction kill leaves a corpse and still starts the camp clock, but has no player credit.
@@ -744,7 +782,8 @@ export function createGame(rollLoot: () => number = Math.random) {
       say('武器磨损，伤害降低 40%，请到工坊修复', 'Worn out! Fix weapons at the shop.')
   }
   function damage(t: Entity & Health, n: number, ranged = false) {
-    if (!alive(t)) return
+    if (!alive(t) || ('visit' in t && t.visit)) return
+    if (visitor) n = Math.ceil(n * 0.48)
     if (t === driver && tank) {
       if (!ranged && (tank.lift ?? 0) > 0.5) return
       const dealt = Math.ceil(n * 0.65)
@@ -809,7 +848,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       let t = obstruction(s, end, cover, 4),
         victim = null
       for (const obj of [...party, base, ...builds, ...helpers]) {
-        if (!alive(obj)) continue
+        if (!alive(obj) || ('visit' in obj && obj.visit)) continue
         if (Math.abs(s.z - targetHeight(obj)) > 26) continue
         const touch = contact(
           s,
@@ -865,8 +904,8 @@ export function createGame(rollLoot: () => number = Math.random) {
   function environmentSystem(dt: number) {
     time += dt
     ttl -= dt
-    if (time >= nextRaid) raid()
-    invasion()
+    if (!visitor && time >= nextRaid) raid()
+    if (!visitor) invasion()
     for (let id = 0; id < respawns.length; id++) {
       if (respawns[id] && time >= respawns[id] && !party.some((o) => dist(o, dens[id]) < 150))
         spawnDen(id)
@@ -964,19 +1003,27 @@ export function createGame(rollLoot: () => number = Math.random) {
       fx.push({ ...pos(p.x, p.y), machine: true, kind: 'land', life: 0.55 })
     if (locked) p.vx = p.vy = 0
     else movePlayer(p, machine, dx, dy, dt, time)
-    for (const site of sites) {
-      if (airborne || looted.has(site.name) || Math.abs(p.x - site.x) > 110 || dist(p, chest(site)) > 56)
-        continue
-      const reward = supplies[site.kind]
-      p.bag[reward.item] += reward.amount
-      looted.add(site.name)
-      say(
-        site.name + ' · ' + reward.label + ' +' + reward.amount,
-        english(site.name) + ' · +' + reward.amount + ' ' + english(reward.label).toLowerCase(),
-      )
-    }
+    if (visitor && dist(p, center) > denRadius)
+      Object.assign(p, along(center, p, denRadius / dist(p, center)))
+    if (!visitor)
+      for (const site of sites) {
+        if (
+          airborne ||
+          looted.has(site.name) ||
+          Math.abs(p.x - site.x) > 110 ||
+          dist(p, chest(site)) > 56
+        )
+          continue
+        const reward = supplies[site.kind]
+        p.bag[reward.item] += reward.amount
+        looted.add(site.name)
+        say(
+          site.name + ' · ' + reward.label + ' +' + reward.amount,
+          english(site.name) + ' · +' + reward.amount + ' ' + english(reward.label).toLowerCase(),
+        )
+      }
     if (!airborne) collectDrops()
-    gather(dt, dx || dy)
+    if (!visitor) gather(dt, dx || dy)
     let step = dist(old, p)
     p.walk += (Math.min(1, step / (180 * dt || 1)) - p.walk) * (1 - Math.exp(-dt * 24))
     // One gait cycle covers two 28-unit steps.
@@ -1085,6 +1132,10 @@ export function createGame(rollLoot: () => number = Math.random) {
   function update(dt: number) {
     if (over) return
     for (const actor of party) if (!alive(actor) && actor.reviveAt === undefined) down(actor)
+    if (p.visit && party.length === 1) {
+      visitTick(dt)
+      return
+    }
     environmentSystem(dt)
     for (const a of party) a.boosted = false
     for (const a of party) {
@@ -1095,6 +1146,8 @@ export function createGame(rollLoot: () => number = Math.random) {
         !b ||
         !alive(a) ||
         !alive(b) ||
+        a.visit ||
+        b.visit ||
         a === driver ||
         b === driver ||
         time >= l.until ||
@@ -1103,11 +1156,15 @@ export function createGame(rollLoot: () => number = Math.random) {
         delete a.link
       else b.boosted = true
     }
-    spells.update(dt, time)
-    if (alive(p)) playerSystem(dt)
+    if (p.visit) visitTick(dt)
+    else {
+      spells.update(dt, time)
+      if (alive(p)) playerSystem(dt)
+    }
     for (const id of guests.keys())
       asGuest(id, () => {
         ttl -= dt
+        if (p.visit) return visitTick(dt)
         spells.update(dt, time)
         if (alive(p)) playerSystem(dt)
       })
@@ -1325,6 +1382,7 @@ export function createGame(rollLoot: () => number = Math.random) {
   function eat() {
     if (p.hp >= p.max) return say('生命已满')
     if (!p.bag[3]) return say('狩猎鹿可获得肉')
+    if (visitor) visitor.bag[3]--
     p.bag[3]--
     p.hp = Math.min(p.hp + 45, p.max)
     say('恢复生命')
@@ -1354,24 +1412,50 @@ export function createGame(rollLoot: () => number = Math.random) {
     world.add(unit)
     return unit
   }
-  function finishGate(id: number, log: string) {
+  function clearControls() {
+    input.keys = {}
+    input.held = false
+    input.harvest = input.stick = undefined
+    p.queue = p.vx = p.vy = 0
+    p.work = p.swing = p.targeting = null
+    placing = null
+  }
+  function enterGate(id: number): boolean {
     const gate = gates[id]
-    const today = Math.floor(time / DAY_SECONDS) + 1
     if (
       !Number.isInteger(id) ||
       !gate ||
+      p.visit ||
       over ||
       !alive(p) ||
-      driver === p ||
-      dist(gate, p) > 115 ||
-      p.wins[id] === today ||
-      !verifyTrial(id, gate.seed, log)
+      p === driver ||
+      dist(p, gate) > 115 ||
+      p.wins[id] === Math.floor(time / DAY_SECONDS) + 1
     )
       return false
-    p.wins[id] = today
-    const pool = species.filter((type) => !p.pets.some((pet) => pet.type === type))
-    if (id === 0 && pool.length) {
-      const type = pool[Math.floor(Math.random() * pool.length)]
+    clearControls()
+    delete p.link
+    p.fields = []
+    p.fireballs = []
+    p.bolts = []
+    p.visit = { id, x: gate.x, y: gate.y, age: 0, misses: 0 }
+    return true
+  }
+  function leaveGate() {
+    const d = p.visit?.den
+    if (d) {
+      p.durability = d.actor.durability
+      p.cooldowns = d.actor.cooldowns
+      p.mana = d.actor.mana
+      p.bow = d.actor.bow
+    }
+    rooms.delete(p)
+    delete p.visit
+    clearControls()
+  }
+  function reward(id: number, type?: Species) {
+    p.wins[id] = Math.floor(time / DAY_SECONDS) + 1
+    if (type && !p.pets.some((pet) => pet.type === type)) {
       p.pets.push({ type, level: 1 })
       say('捕获 ' + type + ' · 打开装备放出', english(type) + ' · Open Gear to call it!')
     } else {
@@ -1379,10 +1463,88 @@ export function createGame(rollLoot: () => number = Math.random) {
       p.bag[4]++
       say('奖励 · 4 金币，1 星晶', 'Won 4 gold and 1 gem!')
     }
+    leaveGate()
+  }
+  function finishGate(id: number, log: string) {
+    if (
+      !id ||
+      over ||
+      p.visit?.id !== id ||
+      p.visit.age < pullTime ||
+      !verifyTrial(id, gates[id].seed, log)
+    )
+      return false
+    reward(id)
     return true
   }
+  function gateAction(action: GateAction, shown = 0): void {
+    const v = p.visit
+    if (!v || over) return
+    if (action === 'leave' && !v.ball) return leaveGate()
+    if (!v.species || v.ready === undefined || v.ball) return
+    if (action === 'feed' && v.misses && !v.fed && p.bag[3] > 0) {
+      p.bag[3]--
+      v.fed = true
+    }
+    if (action === 'throw') {
+      const at = Number.isFinite(shown) ? Math.max(v.age - 0.24, Math.min(shown, v.age)) : v.age
+      const mark = meter(at - v.ready),
+        perfect = Math.abs(mark - 0.5) <= perfectZone
+      const won = rollLoot() < captureChance(perfect, !!v.fed, v.misses)
+      v.ball = { at: v.age, won, perfect, mark }
+    }
+  }
+  function visitTick(dt: number): void {
+    const v = p.visit!
+    v.age += dt
+    if (v.age > 300) return leaveGate()
+    if (v.age < pullTime || v.id !== 0) return
+    let room = rooms.get(p)
+    if (!room) {
+      room = createGame(rollLoot, p)
+      rooms.set(p, room)
+    }
+    if (v.species) {
+      if (v.den) v.den.actor.aim = v.ball ? Math.max(0, 0.34 - (v.age - v.ball.at)) : 0
+      if (v.ball && v.age - v.ball.at > 2.14) {
+        if (v.ball.won) return reward(0, v.species)
+        v.misses++
+        delete v.ball
+      }
+      return
+    }
+    Object.assign(room.input, input)
+    room.update(dt)
+    const { p: actor, mobs, fx, fallen, time } = room.raw()
+    v.den = { actor, mobs, fx, fallen, time }
+    if (!alive(actor)) {
+      leaveGate()
+      say('守卫击退了你，可以再试', 'The guard won. Try again!')
+      return
+    }
+    if (!mobs.length) {
+      const pool = species.filter((type) => !p.pets.some((pet) => pet.type === type))
+      const choices = pool.length ? pool : species
+      v.species = choices[Math.floor(Math.random() * choices.length)]
+      v.ready = v.age
+      Object.assign(actor, {
+        x: center.x,
+        y: center.y + 100,
+        angle: -Math.PI / 2,
+        walk: 0,
+        fields: [],
+        fireballs: [],
+        bolts: [],
+        swing: null,
+        targeting: null,
+      })
+      v.den.fallen = []
+      v.den.fx = []
+      clearControls()
+    }
+  }
   function summon(i: number) {
-    if (!alive(p) || over || !Number.isInteger(i) || !p.pets[i]) return
+    if (!alive(p) || p.visit || over || !Number.isInteger(i) || !p.pets[i]) return
     const old = helpers.find((b) => b.owner === p.seat && b.follow !== undefined)
     if (old && p.activePet !== undefined) {
       const stored = p.pets[p.activePet]
@@ -1637,7 +1799,9 @@ export function createGame(rollLoot: () => number = Math.random) {
       p.cooldowns.some((c) => c > 0)
     )
   }
-  function cast(slot: number, at?: Point) {
+  function cast(slot: number, at?: Point): boolean {
+    if (p.visit) return !p.visit.species && (rooms.get(p)?.cast(slot, at) ?? false)
+    if (visitor && at && dist(at, center) > denRadius) return false
     if (
       over ||
       !alive(p) ||
@@ -1660,7 +1824,11 @@ export function createGame(rollLoot: () => number = Math.random) {
     p.work = null
     return spells.cast(slot, time, at)
   }
-  function press(k: string) {
+  function press(k: string): void {
+    if (p.visit) {
+      if (!p.visit.species && [...skillKeys, ' ', 'r', 'q'].includes(k)) rooms.get(p)?.press(k)
+      return
+    }
     if (!alive(p)) return
     const slot = skillKeys.indexOf(k)
     if (slot >= 0) {
@@ -1712,7 +1880,11 @@ export function createGame(rollLoot: () => number = Math.random) {
     p.work = null
     input.harvest = node
   }
-  function click(at: Point) {
+  function click(at: Point): void {
+    if (p.visit) {
+      if (!p.visit.species) rooms.get(p)?.click(at)
+      return
+    }
     if (!alive(p)) return
     if (p.targeting !== null) {
       cast(p.targeting, at)
@@ -1726,7 +1898,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       p.clicked = true
     }
   }
-  function read() {
+  function raw() {
     return {
       p,
       base,
@@ -1744,6 +1916,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       party,
       driver,
       gates,
+      visit: p.visit,
       won,
       time,
       round,
@@ -1765,7 +1938,10 @@ export function createGame(rollLoot: () => number = Math.random) {
   }
   start()
   return {
-    read,
+    read: (): ReturnType<typeof raw> => scene(raw()),
+    raw,
+    enterGate,
+    gateAction,
     movePlayer,
     join,
     leave,
@@ -1812,7 +1988,8 @@ export function createGame(rollLoot: () => number = Math.random) {
     finishGate,
     summon,
     recipes,
-    cancel: () => {
+    cancel: (): void => {
+      rooms.get(p)?.cancel()
       p.targeting = null
       placing = null
     },
@@ -1826,4 +2003,4 @@ export function createGame(rollLoot: () => number = Math.random) {
   }
 }
 export type Game = ReturnType<typeof createGame>
-export type Snapshot = ReturnType<Game['read']>
+export type Snapshot = ReturnType<Game['raw']>

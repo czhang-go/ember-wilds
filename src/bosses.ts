@@ -139,7 +139,12 @@ export function bossAI(
       // Overlapping tiles in a single shockwave count as one hit.
       let drain = false
       for (const victim of [...party, ...helpers, ...builds, base]) {
-        if (!alive(victim) || !group.some((z) => inside(z, victim))) continue
+        if (
+          ('visit' in victim && victim.visit) ||
+          !alive(victim) ||
+          !group.some((z) => inside(z, victim))
+        )
+          continue
         damage(victim, spec.damage, type === '机械皇帝' || type === '九头魔龙')
         const player = party.find((p) => p === victim)
         if (player && (type === '神木精' || type === '九头魔龙')) {
@@ -163,7 +168,7 @@ export function bossAI(
       return
     }
     const spec = bosses[type],
-      d = alive(p) ? dist(m, p) : Infinity
+      d = !p.visit && alive(p) ? dist(m, p) : Infinity
     m.recovery = (m.recovery ?? 0.65) - dt
     const step = spec.speed * dt * ((m.chillUntil ?? 0) > time ? 0.5 : 1)
     const rival =

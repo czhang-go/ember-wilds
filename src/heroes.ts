@@ -344,7 +344,7 @@ export function abilities(
         break
       case 'hook':
       case 'bridge': {
-        const allies = party.filter((a) => a !== p && alive(a) && !riding(a))
+        const allies = party.filter((a) => a !== p && alive(a) && !a.visit && !riding(a))
         const targets: (Player | Mob)[] =
           kind === 'bridge' ? allies : [...allies, ...mobs.filter((m) => enemy(m) && !bossType(m.type))]
         const target = nearest(
@@ -467,7 +467,7 @@ export function abilities(
       if (
         !alive(p) ||
         !alive(target) ||
-        ('seat' in target && (!party.includes(target) || riding(target)))
+        ('seat' in target && (!party.includes(target) || target.visit || riding(target)))
       )
         pull = undefined
       else if (u > 0) {
