@@ -689,9 +689,9 @@ function frame(now: number) {
     const state = game.read()
     void room.tick(now)
     if (!dlg.open) {
-      const info = paint(state)
+      const info = paint(room.present(state, performance.now()))
       if (initial) menu(invitation ? 'lobby' : 'heroes')
-      meter.sample(elapsed, rendered - before, performance.now() - rendered, state, info)
+      meter.sample(elapsed, rendered - before, performance.now() - rendered, state, info, room.syncGap)
     }
     if (dlg.open && dlg.dataset.page === 'map' && now - lastMap > 400) paintMap()
     if (state.over && dlg.dataset.page !== 'over') {

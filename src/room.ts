@@ -1,6 +1,6 @@
 import { listRoom, findRoom, type Listing, type Wire } from './roomCode'
 import { roster, type Hero } from './heroes'
-import type { Game } from './simulation'
+import type { Game, Snapshot } from './simulation'
 import { command, encoder, guestController, movement } from './party'
 
 const protocol = 'EW1.'
@@ -83,6 +83,8 @@ async function description(pc: RTCPeerConnection) {
 }
 
 type Link = Wire & {
+  interval?: number
+  present?: (state: Snapshot, now: number) => Snapshot
   id: number
   host: boolean
   last: number
@@ -208,6 +210,7 @@ export function createRoom(local: Game, game: Game, events: Events) {
       const client = guestController(local, id, (cmd) => {
         if (channel.readyState === 'open') channel.send(JSON.stringify(cmd))
       })
+      peer.present = client.present
       let reading = false,
         queued: ArrayBuffer | undefined
       channel.addEventListener('message', async ({ data }) => {
@@ -223,10 +226,14 @@ export function createRoom(local: Game, game: Game, events: Events) {
             const text = await unpack(data, 512000)
             if (!links.has(peer)) return
             client.receive(text)
-            peer.last = performance.now()
+            const now = performance.now()
+            if (upstream === peer) peer.interval = (peer.interval ?? 50) * 0.8 + (now - peer.last) * 0.2
+            peer.last = now
             if (pending === peer) {
               clearTimeout(peer.timer)
               upstream = peer
+              lastInput = ''
+              lastFrame = 0
               const byCode = manual !== peer
               pending = manual = undefined
               Object.assign(game, client.controls)
@@ -334,21 +341,22 @@ export function createRoom(local: Game, game: Game, events: Events) {
     }
     if (upstream) {
       const ch = upstream.channel
-      const input = JSON.stringify(movement(local.input))
+      const intent = movement(local.input)
+      const input = JSON.stringify(intent)
       if (
         ch.readyState === 'open' &&
         ch.bufferedAmount < 8192 &&
-        (now - lastFrame > 400 || (input !== lastInput && now - lastFrame >= 25))
+        (now - lastFrame > 250 || (input !== lastInput && now - lastFrame >= 14))
       ) {
-        ch.send(input)
+        ch.send(JSON.stringify([...intent, Math.round(performance.now())]))
         lastInput = input
         lastFrame = now
       }
       return
     }
-    if (busy || now - lastFrame < 50) return
+    if (busy || now - lastFrame < 49) return
     const ready = [...links].filter(
-      (l) => l !== pending && l.channel.readyState === 'open' && l.channel.bufferedAmount < 16384,
+      (l) => l !== pending && l.channel.readyState === 'open' && l.channel.bufferedAmount < 4096,
     )
     if (!ready.length) return
     lastFrame = now
@@ -388,6 +396,11 @@ export function createRoom(local: Game, game: Game, events: Events) {
     cancel,
     close,
     tick,
+    present: (state: Snapshot, now: number) => upstream?.present?.(state, now) ?? state,
+    get syncGap() {
+      if (upstream)
+        return Math.round(Math.max(upstream.interval ?? 0, performance.now() - upstream.last))
+    },
     get guest() {
       return !!upstream
     },

@@ -27,6 +27,7 @@ export function monitor(stress: number) {
     drawing: number,
     s: Snapshot,
     info: { calls: number; triangles: number },
+    gap?: number,
   ) {
     if (panel.hidden || dt <= 0) return
     duration += dt
@@ -44,6 +45,7 @@ export function monitor(stress: number) {
         : stress
           ? '压力测试 · ' + stress + ' 敌人'
           : '运行性能') + (mobile ? '' : en ? '    P Hide' : '    P 收起'),
+      ...(gap === undefined ? [] : [(en ? 'Host updates · gap ' : '房主同步间隔 ') + gap + ' ms']),
       ((1000 * n) / duration).toFixed(1) + ' FPS   P95 ' + p95.toFixed(1) + ' ms',
       (en ? 'Game ' : '模拟 ') +
         (sim / n).toFixed(2) +

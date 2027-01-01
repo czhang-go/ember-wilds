@@ -2,10 +2,11 @@ import type { Controls, Mob, Point, Resource } from './ecs'
 import { heroes, roster, skillKeys, skills, type Hero } from './heroes'
 import type { Game, Snapshot } from './simulation'
 import { pos } from './math'
+import { guestMotion } from './guestMotion'
 
 // Commands carry intent only. Never accept a position, hit, loot or price as an outcome.
 type Command =
-  | ['input', string, Point | null, boolean, Point]
+  | ['input', string, Point | null, boolean, Point, number?]
   | ['key', string]
   | ['attack', Point]
   | ['build', '墙' | '塔', Point]
@@ -22,6 +23,8 @@ function point(value: unknown): value is Point {
   )
 }
 const coords = (o: Point) => pos(o.x, o.y)
+// Echo input time in the sender's clock; no clock synchronization required.
+const received = new WeakMap<Controls, { stamp: number; time: number }>()
 const heldKeys = ['a', 'd', 'w', 's', 'e', ' ']
 export function movement(input: Controls): Command {
   return [
@@ -38,6 +41,7 @@ export function command(game: Game, id: number, data: unknown) {
   const [op, a, b, c, d] = data
   if (op === 'input') {
     if (typeof a !== 'string' || (b !== null && !point(b)) || !point(d)) return
+    if (Number.isFinite(data[5])) received.set(input, { stamp: data[5], time: game.read().time })
     for (const key of heldKeys) input.keys[key] = a.includes(key)
     input.stick = b ? coords(b) : undefined
     input.held = c === true
@@ -117,8 +121,15 @@ export function encoder(game: Game) {
           const local = game.read()
           if (local.ttl > 0) ({ notice, noticeEn, ttl } = local)
         })
-      const harvest = game.controls(actor.seat)?.harvest
-      return { notice, noticeEn, ttl, harvest: s.nodes.findIndex((o) => o === harvest) }
+      const input = game.controls(actor.seat)
+      const ack = input && received.get(input)
+      return {
+        notice,
+        noticeEn,
+        ttl,
+        ack: ack && ack.stamp + (s.time - ack.time) * 1000,
+        harvest: input?.harvest ? s.nodes.indexOf(input.harvest) : -1,
+      }
     })
     return JSON.stringify(
       {
@@ -151,7 +162,7 @@ export function encoder(game: Game) {
 
 export function decoder(nodes: Resource[], id: number) {
   let cache = new Map<number, Mob>()
-  return (text: string): Snapshot & { harvest: number } => {
+  return (text: string): Snapshot & { harvest: number; ack?: number } => {
     const s = JSON.parse(text, (key, value) => {
       if (
         ['__proto__', 'prototype', 'constructor'].includes(key) ||
@@ -199,8 +210,8 @@ export function decoder(nodes: Resource[], id: number) {
       if (actor.work) actor.work.target = nodes[actor.work.node]
       if (actor.seat === id) {
         s.p = actor
-        const { notice, noticeEn, ttl, harvest } = s.messages[i]
-        Object.assign(s, { notice, noticeEn, ttl, harvest })
+        const { notice, noticeEn, ttl, harvest, ack } = s.messages[i]
+        Object.assign(s, { notice, noticeEn, ttl, harvest, ack })
       }
       if (actor.seat === s.driver) s.driver = actor
     }
@@ -217,6 +228,7 @@ export function decoder(nodes: Resource[], id: number) {
 // Guests aim locally. Only a host snapshot can change the world or finish a purchase.
 export function guestController(local: Game, id: number, send: (cmd: Command) => void) {
   const decode = decoder(local.ecs.nodes, id)
+  const motion = guestMotion(local)
   const { input } = local
   let state: Snapshot
   function receive(text: string) {
@@ -225,6 +237,7 @@ export function guestController(local: Game, id: number, send: (cmd: Command) =>
     frame.keys = input.keys
     input.harvest = frame.nodes[frame.harvest]
     local.mirror(frame)
+    motion.receive(frame, performance.now(), frame.ack)
     state = frame
   }
   function read() {
@@ -293,5 +306,5 @@ export function guestController(local: Game, id: number, send: (cmd: Command) =>
     hatch: () => send(['hatch']),
     togglePet: () => send(['pet']),
   }
-  return { receive, controls }
+  return { receive, controls, present: motion.present }
 }

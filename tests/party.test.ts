@@ -1,3 +1,4 @@
+import { guestMotion } from '../src/guestMotion'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createGame } from '../src/simulation'
@@ -191,4 +192,57 @@ test('the host uses the casting guest level and shares the actual radius and coo
   assert.equal(state.p.fields[0].radius, 170)
   assert.equal(state.p.cooldowns[0], 11.1)
   assert.equal(state.party[0].cooldowns[0], 0)
+})
+
+test('guest input is visible between packets without moving the confirmed player or granting loot', () => {
+  const host = createGame(),
+    local = createGame()
+  host.join(2, 'mage')
+  const send = encoder(host),
+    decode = decoder(local.ecs.nodes, 2)
+  command(host, 2, ['input', '', null, false, pos(0, 0), 1000])
+  const frame = decode(send())
+  const motion = guestMotion(local)
+  motion.receive(frame, 1100, frame.ack)
+  const before = structuredClone(frame.p)
+  local.input.stick = pos(1, 0)
+  const first = motion.present(frame, 1116)
+  const next = motion.present(frame, 1132)
+  assert.ok(first.p.x > frame.p.x && next.p.x > first.p.x)
+  assert.equal(first.p, first.party[1])
+  assert.deepEqual(frame.p, before)
+  assert.deepEqual(frame.bag, host.read().bag)
+  for (let i = 0; i < 5; i++) host.update(0.01)
+  const update = decode(send())
+  assert.equal(update.ack, 1050)
+  motion.receive(update, 1150, update.ack)
+  assert.ok(motion.present(update, 1151).p.x >= next.p.x)
+  assert.equal(motion.present(update, 1500).p.x, update.p.x)
+  host.read().party[1].x = 900
+  const warp = decode(send())
+  motion.receive(warp, 1510, warp.ack)
+  assert.equal(motion.present(warp, 1510).p.x, 900)
+})
+
+test('guest blends remote players and mobs but preserves authoritative positions and pose identity', () => {
+  const host = createGame(),
+    local = createGame()
+  host.join(2, 'guard')
+  const motion = guestMotion(local),
+    send = encoder(host),
+    decode = decoder(local.ecs.nodes, 2)
+  const first = decode(send())
+  motion.receive(first, 1000)
+  const shown = motion.present(first, 1000)
+  const x = shown.mobs[0].x
+  host.read().mobs[0].x += 20
+  host.read().p.x += 10
+  const second = decode(send())
+  motion.receive(second, 1050)
+  const mid = motion.present(second, 1075)
+  assert.equal(mid.mobs[0], shown.mobs[0])
+  assert.ok(Math.abs(mid.mobs[0].x - x - 10) < 0.001)
+  assert.equal(mid.party[0].x, 90)
+  assert.equal(second.party[0].x, 95)
+  assert.equal(motion.present(second, 1100).mobs[0].x, second.mobs[0].x)
 })

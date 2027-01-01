@@ -809,6 +809,33 @@ export function createGame(rollLoot: () => number = Math.random) {
       }
     }
   }
+  // The guest replays only this movement step, never pickups, damage or costs.
+  function movePlayer(
+    p: Player,
+    machine: Tank | null,
+    dx: number,
+    dy: number,
+    dt: number,
+    time: number,
+  ) {
+    const airborne = !!machine?.lift
+    const length = Math.max(1, Math.hypot(dx, dy))
+    let ease = 1 - Math.exp(-dt * (dx || dy ? 17 : 26))
+    p.vx += (dx / length - p.vx) * ease
+    p.vy += (dy / length - p.vy) * ease
+    let speedNow = (machine ? driveSpeed(machine) : heroes[p.hero].speed) * Math.hypot(p.vx, p.vy)
+    if (!machine && p.relics.includes('boots')) speedNow *= 1.18
+    if (!machine && p.fields.some((f) => f.kind === 'haste')) speedNow *= 1.45
+    if ((p.slowedUntil ?? 0) > time) speedNow *= 0.58
+    if (speedNow > 2)
+      move(
+        p,
+        pos(p.x + p.vx * 100, p.y + p.vy * 100),
+        dt * speedNow,
+        airborne || machine?.mode === 3,
+        airborne ? 0 : machine ? 23 : 14,
+      )
+  }
   function playerSystem(dt: number) {
     const { keys, held } = input
     const dx = input.stick?.x ?? Number(!!keys.d) - Number(!!keys.a),
@@ -823,26 +850,11 @@ export function createGame(rollLoot: () => number = Math.random) {
     const crossing = machine?.crossing
     const locked = busy || crossing
     const airborne = !!machine?.lift || !!crossing
-    let old = pos(p.x, p.y),
-      length = Math.max(1, Math.hypot(dx, dy))
-    let ease = 1 - Math.exp(-dt * (dx || dy ? 17 : 26))
-    p.vx += (dx / length - p.vx) * ease
-    p.vy += (dy / length - p.vy) * ease
-    let speedNow = (machine ? driveSpeed(machine) : heroes[p.hero].speed) * Math.hypot(p.vx, p.vy)
-    if (driver !== p && p.relics.includes('boots')) speedNow *= 1.18
-    if (driver !== p && p.fields.some((f) => f.kind === 'haste')) speedNow *= 1.45
-    if ((p.slowedUntil ?? 0) > time) speedNow *= 0.58
+    const old = pos(p.x, p.y)
     if (machine && crossing && crossLedge(machine, p, dt, time))
       fx.push({ ...pos(p.x, p.y), machine: true, kind: 'land', life: 0.55 })
     if (locked) p.vx = p.vy = 0
-    else if (speedNow > 2)
-      move(
-        p,
-        pos(p.x + p.vx * 100, p.y + p.vy * 100),
-        dt * speedNow,
-        airborne || machine?.mode === 3,
-        airborne ? 0 : machine ? 23 : 14,
-      )
+    else movePlayer(p, machine, dx, dy, dt, time)
     for (const site of sites) {
       if (airborne || looted.has(site.name) || Math.abs(p.x - site.x) > 110 || dist(p, chest(site)) > 56)
         continue
@@ -1392,6 +1404,7 @@ export function createGame(rollLoot: () => number = Math.random) {
   start()
   return {
     read,
+    movePlayer,
     join,
     leave,
     asGuest,
