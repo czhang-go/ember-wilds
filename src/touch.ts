@@ -1,3 +1,4 @@
+import { skillStick } from './skillStick'
 import { en, tr } from './i18n'
 import { atGarage, melee } from './mechs'
 import { bossType } from './bosses'
@@ -9,6 +10,7 @@ import { canvas, pick, skillPoint, overWorkshop, pointer, project } from './rend
 import './mobile.css'
 
 const icons = {
+  gear: 'M8 3 3 5 2 11 6 12 6 21H18V12L22 11 21 5 16 3Q12 11 8 3Z M9 13 12 16 15 13',
   change: 'M4 9a8 8 0 0 1 15-1l2 4m0-6v6h-6M20 15A8 8 0 0 1 5 16l-2-4m0 6v-6h6',
   jet: 'M12 2l3 8 7 5v2l-8-2v4l2 3-4-1-4 1 2-3v-4l-8 2v-2l7-5z',
   magic: 'M2 21 14 9m-3-3 2-4 2 4 5 1-4 3 1 5-4-3-4 3 1-5-4-3z',
@@ -48,11 +50,12 @@ function button(id: string, name: string, icon: Icon, cls = '') {
 }
 export function touchControls(game: Game, act: (key: string) => void, start: () => void) {
   const root = document.getElementById('controls')!
+  const aim = skillStick(root, game, start)
   root.hidden = false
   root.innerHTML = `
  <div class="head">${button('m', '地图', 'map')}${button('h', '暂停', 'pause')}</div>
  <div id="stick" aria-label="移动摇杆">${[0, 90, 180, 270].map((r) => '<span style="--r:' + r + 'deg"></span>').join('')}<i></i></div>
- <div class="belt">${button('1', '箭塔', 'tower')}${button('2', '木墙', 'wall')}${button('q', '吃肉', 'meat')}${button('b', '工坊', 'hammer')}</div>
+ <div class="belt">${button('1', '箭塔', 'tower')}${button('2', '木墙', 'wall')}${button('q', '吃肉', 'meat')}${button('b', '工坊', 'hammer')}${button('i', '装备', 'gear')}</div>
  <div class="actions">${button('attack', '挥剑', 'sword', 'attack')}<div class="utility">${button('gather', '采集', 'pick', 'secondary')}${button('r', '换弩', 'bow', 'switch')}${button('f', '驾驶', 'vehicle', 'board')}</div></div>
  <div class="placing" hidden>${button('cancel', '取消', 'cancel')}${button('place', '建造', 'check', 'confirm')}</div>`
   const find = (s: string) => root.querySelector<HTMLElement>(s)!
@@ -103,6 +106,7 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
     attack.classList.remove('pressed')
   }
   function reset() {
+    aim.reset()
     stopMoving()
     stopAttack()
     fingers.clear()
@@ -143,6 +147,7 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
   // thumb just because the other thumb lifted.
   const endGesture = (e: TouchEvent) => {
     if (!e.touches.length) {
+      aim.reset()
       stopMoving()
       stopAttack()
       fingers.clear()
@@ -157,6 +162,7 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
       const button = (e.target as Element).closest('button')
       if (
         button &&
+        !button.closest('#hero-skills') &&
         button !== attack &&
         button.contains(document.elementFromPoint(e.clientX, e.clientY))
       )
@@ -336,5 +342,5 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
   const orientation = matchMedia('(orientation: portrait)')
   orientation.addEventListener('change', reset)
   root.oncontextmenu = (e) => e.preventDefault()
-  return { reset, preview, sync }
+  return { reset, preview, sync, aim: aim.preview }
 }

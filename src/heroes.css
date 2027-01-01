@@ -313,3 +313,37 @@ html.mobile:lang(en) dialog[data-page='heroes'] #items {
 html.mobile dialog[data-page='heroes'] .roster {
   padding-top: 4px;
 }
+#controls #hero-skills button.aiming {
+  z-index: 4;
+  transform: none;
+  background: #102b35;
+  overflow: visible;
+}
+#controls #hero-skills button.aiming > * {
+  visibility: hidden;
+}
+#controls #hero-skills button.aiming::before,
+#controls #hero-skills button.aiming::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  border-radius: 50%;
+  left: 50%;
+  top: 50%;
+  width: 94px;
+  height: 94px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--tone);
+  background: radial-gradient(circle, #183942ed 30%, #112c36cc 31% 65%, #70989188 66%);
+  box-shadow: 0 0 10px #081c24;
+}
+#controls #hero-skills button.aiming::after {
+  width: 32px;
+  height: 32px;
+  transform: translate(-50%, -50%) translate(var(--dx), var(--dy));
+  background: radial-gradient(circle at 40% 30%, white, var(--tone) 65%, #183c48);
+  box-shadow: 0 0 12px var(--tone);
+}
+#controls #hero-skills button.discard {
+  --tone: #ff6655 !important;
+}

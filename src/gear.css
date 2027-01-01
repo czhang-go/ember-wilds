@@ -1,0 +1,56 @@
+dialog[data-page='gear'] {
+  width: min(94vw, 490px);
+}
+.gear-summary {
+  color: #ffdc89;
+  font-weight: bold;
+}
+.gear-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  gap: 7px;
+  margin: 12px 0;
+  padding: 0;
+}
+.gear-grid li {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  border: 1px solid #568f89;
+  background: radial-gradient(ellipse at 50% 40%, #295054, #122829);
+  padding: 9px 1px;
+  border-radius: 10px;
+  text-align: center;
+  font-size: clamp(12px, 3.4vw, 15px);
+  color: #91efda;
+}
+.gear-grid .current {
+  color: #ffce75;
+  border-color: currentColor;
+  background: radial-gradient(ellipse at 50% 40%, #635039, #282927);
+}
+.gear-grid svg {
+  width: 36px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.gear-grid span {
+  font-size: 11px;
+}
+.gear-grid small {
+  margin: 0;
+  font-size: clamp(10px, 2.9vw, 13px);
+}
+.gear-grid .empty {
+  border-style: dashed;
+  color: #9ab8b9;
+  background: #0c2225;
+}
+.gear-grid .empty small {
+  color: inherit;
+}

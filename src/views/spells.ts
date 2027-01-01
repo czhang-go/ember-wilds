@@ -1,3 +1,4 @@
+import type { SkillAim } from '../skillStick'
 import { halo, seal, shard, sparks, sweep } from './radiance'
 import { heroes, skills, skillStats } from '../heroes'
 import type { Point } from '../ecs'
@@ -12,6 +13,7 @@ export function magic(
   zoom: number,
   pitch: number,
   aim: Point,
+  gesture?: SkillAim,
 ) {
   const { p, mobs, time, helpers } = state
   c.save()
@@ -334,13 +336,25 @@ export function magic(
       }
     })
   }
-  if (p.targeting !== null) {
-    const { range, radius, color } = skillStats(heroes[p.hero].skills[p.targeting], p)
-    const valid = dist(p, aim) <= range && inBounds(aim.x, aim.y)
-    at(p, () => {
-      c.setLineDash([10, 7])
-      ring(range, color + 'c9', color + '0d')
-    })
+  const slot = gesture?.slot ?? p.targeting
+  if (slot !== null) {
+    const { range, radius, color } = skillStats(heroes[p.hero].skills[slot], p)
+    const valid = !gesture?.cancel && dist(p, aim) <= range && inBounds(aim.x, aim.y)
+    if (range)
+      at(p, () => {
+        c.setLineDash([10, 7])
+        ring(range, color + 'c9', color + '0d')
+      })
+    if (gesture && range) {
+      const a = screen(p),
+        b = screen(aim)
+      c.strokeStyle = valid ? color : '#ff7b60'
+      c.lineWidth = 2
+      c.beginPath()
+      c.moveTo(a.x, a.y)
+      c.lineTo(b.x, b.y)
+      c.stroke()
+    }
     at(aim, () => {
       const tint = valid ? color : '#ff7b60'
       ring(radius, tint, tint + '40', time * 0.6)

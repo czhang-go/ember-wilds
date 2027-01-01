@@ -83,8 +83,8 @@ const words: Record<string, string> = {
   '藤蔓缠绕 3 秒，定住普通敌人并造成伤害':
     'Vines hurt enemies and hold them still for 3 seconds. Bosses can still move.',
   向附近至多五个敌人各射出一支追踪箭: 'Shoot up to 5 arrows. Each follows a different enemy.',
-  '点技能后点地面或敌人，范围技能可拖动瞄准。':
-    'Tap a skill. If you see a circle, tap a spot or drag to aim.',
+  '按住技能拖动瞄准，松手施放，拖远取消。':
+    'Hold a skill and drag to aim. Let go to cast. Drag far to cancel.',
   'Z / X / C 施放技能，左键选定目标，右键取消。':
     'Press Z, X or C. If you see a circle, click a spot. Right-click to stop.',
   '回营火旁下车，等待技能结束并冷却后可换人。保留装备、等级和生命比例。':
@@ -95,6 +95,7 @@ const words: Record<string, string> = {
   射程内没有可见敌人: 'No enemies in sight.',
   飞轮路线被挡住了: 'Something blocks your blade.',
   工坊: 'Shop',
+  装备: 'Gear',
   地图: 'Map',
   暂停: 'Pause',
   移动摇杆: 'Move',

@@ -1,3 +1,4 @@
+import type { SkillAim } from './skillStick'
 import { bossMagic } from './views/bossMagic'
 import { bosses, bossType, wildBoss, bossTypes } from './bosses'
 import { ordnance } from './views/ordnance'
@@ -454,6 +455,7 @@ export function draw(
   active: boolean,
   preview: Preview | null,
   tracked = -1,
+  aim?: SkillAim,
 ) {
   const { p, base, nodes, mobs, builds, helpers, tank, riding, fx, time, placing } = state
   cameraLift = riding && tank ? altitude(tank) * 0.62 : 0
@@ -599,7 +601,7 @@ export function draw(
     }
   }
   drawWarnings(state, active)
-  magic(c, state, screen, zoom, Y, p.targeting === null ? p : skillPoint(state))
+  magic(c, state, screen, zoom, Y, aim?.point ?? (p.targeting === null ? p : skillPoint(state)), aim)
   for (const actor of state.party) {
     if (actor !== p) {
       const a = screen(actor)
@@ -792,7 +794,7 @@ export function draw(
     panel(cursor.x - w / 2, cursor.y + 25 * zoom, w, 25, 7)
     label(hint, cursor.x, cursor.y + 25 * zoom + 12, 13, color)
   }
-  if (mobile) phoneHUD(state, speed, active)
+  if (mobile) phoneHUD(state, speed, active, aim)
   else hud(state, speed, active)
   return info
 }
@@ -805,6 +807,34 @@ function panel(x: number, y: number, w: number, h: number, r = 12, edge = '#8394
 }
 function icon(type: string, x: number, y: number, p: Player, riding: boolean, s = 1, mode = 0) {
   at(x, y, s, () => {
+    if (type === '装') {
+      poly(
+        '#79d5be',
+        -14,
+        -10,
+        -6,
+        -14,
+        0,
+        -8,
+        6,
+        -14,
+        14,
+        -10,
+        18,
+        0,
+        11,
+        3,
+        10,
+        14,
+        -10,
+        14,
+        -11,
+        3,
+        -18,
+        0,
+      )
+      poly('#1d4347', -6, -3, 0, 1, 6, -3, 0, 8)
+    }
     if (type === '木') {
       for (let i of [-6, 5]) {
         line(-9, i + 4, 10, i - 4, '#904e28', 11)
@@ -1080,14 +1110,15 @@ function hud(state: Snapshot, speed: number, active: boolean) {
     ['肉', '吃肉', 'Q', 'q'],
     ['车', riding ? '下车' : '驾驶', 'F', 'f'],
     ['工', tank && atGarage(p) ? '机械库' : '工坊', 'B', 'b'],
+    ['装', '装备', 'I', 'i'],
   ].forEach(([v, t, key, k], i) => {
-    let a = x + 9 + i * 85,
-      hover = button(a, y + 7, 80, 70, k),
+    let a = x + 9 + i * 75,
+      hover = button(a, y + 7, 70, 70, k),
       on = hover || keys[k] || placing === v || (!placing && i === 0)
-    rect(a, y + 7, 80, 70, on ? '#50563a' : '#233b3c', 9, on ? gold : '#435957')
-    icon(v, a + 32, y + 32, p, riding, 1, tank?.vehicle && tank.mode === 2 ? 0 : tank?.mode)
-    label(key, a + 73, y + (en && i === 0 ? 16 : 20), en && i === 0 ? 10 : 12, gold, 'right')
-    label(t, a + 40, y + 62, en ? 13 : 14)
+    rect(a, y + 7, 70, 70, on ? '#50563a' : '#233b3c', 9, on ? gold : '#435957')
+    icon(v, a + 28, y + 32, p, riding, 1, tank?.vehicle && tank.mode === 2 ? 0 : tank?.mode)
+    label(key, a + 65, y + (en && i === 0 ? 16 : 20), en && i === 0 ? 10 : 12, gold, 'right')
+    label(t, a + 35, y + 62, en ? 13 : 14)
   })
   let boss =
     nearest(
@@ -1163,7 +1194,7 @@ function hud(state: Snapshot, speed: number, active: boolean) {
   )
 }
 
-function phoneHUD(state: Snapshot, speed: number, active: boolean) {
+function phoneHUD(state: Snapshot, speed: number, active: boolean, aim?: SkillAim) {
   const {
     p,
     base,
@@ -1338,6 +1369,13 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean) {
         ? note
         : tr(skills[heroes[p.hero].skills[p.targeting]].name) +
           (en ? ' · Tap a spot or tap the skill to stop' : ' · 点选目标 · 再点技能取消')
+  if (aim)
+    hint = aim.cancel
+      ? en
+        ? 'Let go to cancel'
+        : '松手取消'
+      : (aim.ranged ? (en ? 'Drag to aim · ' : '拖动瞄准 · ') : '') +
+        (en ? 'Let go to cast · Drag far to cancel' : '松手施放 · 拖远取消')
   if (hint) {
     const aboveKeys = safe.bottom - (H >= W ? 295 : H >= 650 ? 174 : 142)
     const top = H >= W && aboveKeys < H / 2 + 45 ? H / 2 - 84 : aboveKeys

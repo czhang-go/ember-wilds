@@ -105,7 +105,7 @@ export function heroSelect(
        return `<div class="ability" style="--tone:${s.color}">${rune(key)}<strong>${mobile ? '' : skillKeys[i].toUpperCase() + ' '}${tr(s.name)}</strong><span>${s.description}${!initial && s.detail ? `<span class="skill-values">${s.detail}</span>` : ''}</span><em>${s.cd}${en ? 's' : ' 秒'}</em></div>`
      })
      .join('')}</section>
-   <small>${tr(initial ? (mobile ? '点技能后点地面或敌人，范围技能可拖动瞄准。' : 'Z / X / C 施放技能，左键选定目标，右键取消。') : '回营火旁下车，等待技能结束并冷却后可换人。保留装备、等级和生命比例。')}</small>
+   <small>${tr(initial ? (mobile ? '按住技能拖动瞄准，松手施放，拖远取消。' : 'Z / X / C 施放技能，左键选定目标，右键取消。') : '回营火旁下车，等待技能结束并冷却后可换人。保留装备、等级和生命比例。')}</small>
    <button class="begin" style="--tint:${h.color}">${current ? tr('继续游戏') : (en ? (initial ? 'Play as ' : 'Switch to ') : (initial ? '出发' : '切换') + ' · ') + tr(h.name)}</button>`
     if (friends) {
       const b = document.createElement('button')
@@ -130,7 +130,8 @@ export function skillBar(act: (k: string) => void) {
   const buttons = skillKeys.map((k) => {
     const b = document.createElement('button')
     b.onpointerdown = (e) => e.stopPropagation()
-    b.onclick = () => {
+    b.onclick = (e) => {
+      if (mobile && e.detail) return
       b.blur()
       act(k)
     }
