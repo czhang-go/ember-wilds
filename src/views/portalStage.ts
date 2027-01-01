@@ -1,14 +1,16 @@
+import { cols, rows } from '../crystals'
+import { spacing } from '../deepWell'
 import { branch, ends, type trial } from '../portals'
 import { randomStream, tau } from '../math'
 import { en } from '../i18n'
 
 type Trial = ReturnType<typeof trial>
 type Paint = string | CanvasGradient
-const { sin, cos, PI } = Math
+const { sin } = Math
 const brass = '#efbc71',
   ivory = '#fff6d6',
   ink = '#0a1529'
-const colors = ['#ff7759', '#38e9d2', '#cc88ff']
+const colors = ['#ff7759', '#38e9d2', '#cc88ff', '#ffcd55', '#85b4ff', '#bdff73', '#ff8cc9', '#8f91fc']
 
 // Draw in the simulation's 360 × 216 space. Only the camera and poses interpolate.
 export function portalStage(canvas: HTMLCanvasElement, id: number) {
@@ -186,16 +188,24 @@ export function portalStage(canvas: HTMLCanvasElement, id: number) {
       c.restore()
     }
     if (id === 2) {
-      box(85, 24, 190, 192, gradient(24, 192, '#c98842', '#fbe8ac', '#754535'), 4)
-      box(87, 25, 186, 188, '#201c32', 4)
-      for (let i = 0; i < 6; i++) box(91 + i * 30, 28, 28, 182, '#0c1529', 3)
-      for (let j = 0; j < 10; j++) box(91, 29 + j * 18, 178, 1, '#55749340')
-    } else
-      for (let i = 0; i < 3; i++) {
-        const x = 90 + i * 90
-        box(x - 41, 24, 82, 192, '#060c2396', 10)
-        for (const k of [-1, 1]) box(x + 39 * k, 24, 1, 192, '#76cace55')
+      box(113, 25, 134, 190, gradient(25, 190, '#c98842', '#fbe8ac', '#754535'), 4)
+      box(115, 27, 130, 186, ink, 3)
+      for (let i = 0; i < cols; i++)
+        for (let j = 0; j < rows; j++) box(117 + i * 14, 29 + j * 14, 13, 13, '#243047', 2)
+      for (const x of [79, 281]) {
+        box(x - 29, 34, 58, 72, brass, 6)
+        box(x - 28, 35, 56, 70, '#221830', 5)
+        text(x === 79 ? (en ? 'Rows' : '消行') : en ? 'Next' : '下一个', x, 51, 12, brass)
       }
+      for (const side of [32, 328]) glow(side, 108, 46, '#ff821ba8')
+    } else {
+      box(32, 25, 296, 191, '#06102688')
+      c.save()
+      c.translate(30, 36)
+      c.scale(1, -1)
+      spikes(30)
+      c.restore()
+    }
   }
   const background = bake(360, 216, id === 1 ? forest : masonry)
   const trees =
@@ -272,95 +282,127 @@ export function portalStage(canvas: HTMLCanvasElement, id: number) {
     }
     c.restore()
   }
-  const jewels =
+  const gems =
     id === 2
-      ? colors.map((tone, i) =>
-          bake(30, 18, () => {
-            const edge = [4, 8, 6][i],
-              a = 15 - edge
-            const low = ['#921e42', '#036378', '#532396'][i],
-              bright = ['#ffce8d', '#baffda', '#ffccff'][i]
-            path(low, 1, 8, a, 1, 30 - a, 1, 29, 8, 30 - a, 17, a, 17)
-            path(bright, 1, 8, a, 1, 30 - a, 1, 29, 8)
-            path(tone, 1, 8, 10, 5, 20, 5, 29, 8, 20, 13, 10, 13)
-            path(bright, 1, 8, 10, 5, 10, 13)
-            path('#ffffff65', 10, 5, 20, 5, 12, 12, 10, 12)
-            path(low, 20, 5, 29, 8, 20, 13)
-            path(tone, 10, 13, 20, 13, 30 - a, 17)
-            path('#ffffff66', 10, 13, 15, 17, a, 17)
-            box(a, 1, edge * 2, 1, ivory)
-            if (i === 0) oval(15, 9, 3.2, 3.2, low)
-            if (i === 1) path(low, 15, 5, 19, 9, 15, 13, 11, 9)
-            if (i === 2) path(low, 11, 12, 15, 5, 19, 12)
-            glint(a, 3, 2.3)
+      ? colors.map((tone) =>
+          bake(14, 14, () => {
+            box(0.3, 0.3, 13.4, 13.4, ink, 3)
+            box(0.7, 0.6, 12.6, 12.6, tone, 2.6)
+            path('#ffffff9f', 1, 1, 13, 1, 10, 4, 4, 4, 1, 12)
+            path('#230e4677', 1, 13, 4, 10, 10, 10, 13, 1, 13, 13)
+            path('#ffffff55', 4, 4, 10, 4, 4, 10)
+            glint(3, 2.5, 1.7)
           }),
         )
       : null
-  function shop(g: Trial, t: number, now: number, x: number) {
-    for (const side of [32, 328]) {
-      glow(side, 108, 46 + 3 * sin(now * 5), '#ff821ba8')
-      for (let i = 0; i < 3; i++) glow(side - 10 + i * 10, 111 + sin(now * 4 + i) * 3, 8, '#fff7a66d')
-      for (let i = 0; i < 7; i++) glint(side + sin(now + i) * 15, 175 - ((now * 16 + i * 13) % 48), 1.8)
-    }
-    const { col } = g.read(),
-      top = 192 - g.stacks[col].length * 18
-    box(x - 14, 28, 28, 182, '#ffd37a22', 3)
-    box(x - 13, top + 15, 26, 2, brass)
-    g.stacks.forEach((a, i) => a.forEach((k, j) => jewels![k](90 + i * 30, 192 - j * 18)))
-    const y = 48 + ((top - 48) * (t % 30)) / 30
-    const angle = PI * Math.max(0, 1 - (now - flippedAt) / 0.16)
-    g.pair().forEach((k, j) => {
-      const sign = j === 0 ? 1 : -1
-      const cx = x + sign * sin(angle) * 9,
-        cy = y - 9 + sign * cos(angle) * 9
-      glow(cx, cy + 9, 20, colors[k] + '60')
-      jewels![k](cx - 15, cy)
-      glint(cx - 6, cy + 3, 3 + sin(now * 5))
-    })
+  const board = id === 2 ? document.createElement('canvas') : null
+  if (board) {
+    board.width = 126 * scale
+    board.height = 182 * scale
   }
-  function well(g: Trial, t: number, now: number, x: number) {
-    const phase = (t % 12) / 12
-    for (let i = 0; i < 3; i++) {
-      const bad = i === g.danger(),
-        left = 51 + i * 90,
-        y = 207 - 61 * phase
-      const tone = bad ? '#ff523d' : '#62efd7'
-      for (let j = 0; j < 6; j++) {
-        const h = 43 + j * 39 - 39 * phase
-        for (const side of [left + 3, left + 71]) box(side, h, 4, 11, '#93c3de48', 2)
-      }
-      glow(left + 39, y - 6, 60, tone + '55')
-      if (bad) {
-        box(left, 25, 78, 190, gradient(25, 190, '#ff46261a', '#ff3c2166'))
-        path('#ff6f4d', left + 39, 37, left + 49, 55, left + 29, 55)
-        text('!', left + 39, 53, 13, ink)
-        for (let k = 0; k < 6; k++) {
-          const u = left + 13 * k
-          path('#af213a', u, y, u + 6.5, y - 19, u + 13, y)
-          path('#ff8d51', u, y, u + 6.5, y - 19, u + 7, y)
-          path(ivory, u + 3, y - 10, u + 6.5, y - 19, u + 8, y - 14)
-        }
-      }
-      path('#18293e', left, y, left + 78, y, left + 72, y + 12, left + 8, y + 12)
-      box(left, y, 78, 8, gradient(y, 8, tone, '#34465b'), 2)
-      box(left + 2, y, 74, 1.6, ivory)
-      for (let k = 0; k < 4; k++) box(left + 10 + k * 18, y + 4, 5, 2, ink, 1)
+  let cached: Trial | undefined,
+    locks = -1,
+    clearedAt = -1,
+    lastRow = 0,
+    stepAt = -1
+  function shop(g: Trial, now: number) {
+    const s = g.shop!
+    if (cached !== g || locks !== s.locks) {
+      // Rebuild the settled pile only when a piece locks, not once per display frame.
+      c = board!.getContext('2d')!
+      c.setTransform(scale, 0, 0, scale, 0, 0)
+      c.clearRect(0, 0, 126, 182)
+      s.board.forEach((v, i) => {
+        if (v) gems![v - 1]((i % cols) * 14, Math.floor(i / cols) * 14)
+      })
+      c = out
+      cached = g
+      locks = s.locks
+      clearedAt = now
+      lastRow = 0
+      stepAt = -1
     }
-    const bounce = sin(phase * PI),
-      y = 130 - 18 * bounce
-    if (t > 0 && phase < 0.35) {
-      const u = phase / 0.35
-      for (let i = 0; i < 8; i++)
-        glint(x + (i - 3.5) * 9 * u, 144 - sin(u * PI) * 10 + (i % 2) * 4, 3 * (1 - u), '#8ff7e1')
+    if (s.y !== lastRow) {
+      stepAt = s.y === lastRow + 1 ? now : -1
+      lastRow = s.y
     }
+    const offset = Math.max(0, 1 - (now - stepAt) / 0.1) * 10
+    c.drawImage(board!, 117, 29, 126, 182)
+    for (const [dx, dy] of s.piece.cells) {
+      const x = 117 + (s.x + dx) * 14
+      if (s.y !== s.landing) {
+        box(x + 0.8, 30 + (s.landing + dy) * 14, 12, 12, '#ffd68099', 3)
+        box(x + 2.3, 31.5 + (s.landing + dy) * 14, 9, 9, '#312641', 2)
+      }
+      if (!s.over) gems![s.kind](x, 29 + (s.y + dy) * 14 - offset)
+    }
+    const next = s.preview
+    for (const [x, y] of next.cells)
+      gems![s.next](281 + (x - next.w / 2) * 14, 77 + (y - next.h / 2) * 14)
+    text(String(s.lines), 79, 88, 20, ivory)
+    const age = (now - clearedAt) / 0.36
+    if (age < 1)
+      for (const row of s.cleared) {
+        c.globalAlpha = 1 - age
+        box(117, 29 + row * 14, 126, 14, ivory)
+        for (let j = 0; j < cols; j++)
+          glint(124 + j * 14, 36 + row * 14 - 24 * age * sin(j + 1), 4, brass)
+        c.globalAlpha = 1
+      }
+    for (const side of [32, 328])
+      for (let i = 0; i < 5; i++) glint(side + sin(now + i) * 13, 175 - ((now * 16 + i * 13) % 48), 2)
+  }
+  function spikes(count: number) {
+    for (let j = 0; j < count; j++) {
+      const x = j * 10
+      path('#a7294c', x, 10, x + 5, 0, x + 10, 10)
+      path('#ff9456', x, 10, x + 5, 0, x + 5, 10)
+      path(ivory, x + 3, 5, x + 5, 0, x + 6, 4)
+    }
+  }
+  const slabs =
+    id === 3
+      ? [76, 96, 96, 58].map((w, i) =>
+          bake(w, 21, () => {
+            const tone = ['#5ee3d9', '#ffbe54', '#ffdf74', '#ff5549'][i]
+            if (i === 3) spikes(6)
+            path('#0b1a32', 0, 10, w, 10, w - 6, 21, 6, 21)
+            box(0, 10, w, 8, gradient(10, 8, tone, '#243c56'), 2)
+            box(2, 10, w - 4, 1.4, ivory)
+            for (let k = 6; k < w - 4; k += 12) box(k, 14, 4, 2, ink, 1)
+          }),
+        )
+      : null
+
+  function well(g: Trial, now: number, f: number) {
+    const s = g.well!
+    const { prevX, prevScroll, prevFeet, walk, walkDir } = s
+    const scroll = prevScroll + (s.scroll - prevScroll) * f
+    const x = prevX + (s.x - prevX) * f,
+      y = prevFeet + (s.y - prevFeet) * f - scroll
+    for (let i = Math.max(0, Math.floor((scroll + 25) / spacing)); i <= 100; i++) {
+      const l = s.ledges[i],
+        top = l.y - scroll
+      if (top > 226) break
+      slabs![i === 100 ? 2 : l.gold ? 1 : 0](l.x - l.half, top - 10)
+      if (l.spikes) slabs![3](l.spikes - 29, top - 10)
+      if (l.gold) {
+        glint(l.x + 29, top - 9, 4 + sin(now * 5), brass)
+        text('+♥', l.x - 27, top - 4, 11, '#ff9890')
+      }
+      box(l.x - 10, top + 1, 20, 11, ink, 3)
+      text(String(i), l.x, top + 10, 10, ivory)
+    }
+    const bounce = s.grounded ? Math.abs(sin(walk)) * 0.48 : 0.9
     c.save()
-    c.translate(x, y)
-    c.rotate((x - (90 + 90 * g.read().lane)) * 0.003)
-    glow(0, -8, 28, '#78eccb5e')
+    c.translate(x, y - 10)
+    c.scale(walkDir * 0.68, 0.68)
+    if (s.grace && s.grace % 4 < 2) c.globalAlpha = 0.55
+    c.rotate(s.grounded ? 0 : 0.1)
     for (const k of [-1, 1]) {
-      oval(k * (5 + 3 * bounce), 8, 4, 6, '#1c1528', -k * 0.45)
+      oval(k * (5 + 4 * bounce), 8 + sin(walk) * k * 2, 4, 6, '#1c1528', -k * 0.45)
       oval(k * 11, -1 - 7 * bounce, 4, 5, '#e4a758', k * 0.5)
-      box(k * 6 - 2, -54 + phase * 10, 1, 21, '#b4f3fd55')
+      if (!s.grounded) box(k * 6 - 2, -44, 1, 14, '#b4f3fd55')
     }
     path('#198886', -7, -7, -11, 6, 0, 9, 11, 6, 7, -7)
     path('#ff7141', -4, -4, -20, -9, -29, -21 + sin(now * 8) * 5, -18, -16, -3, -12)
@@ -371,20 +413,13 @@ export function portalStage(canvas: HTMLCanvasElement, id: number) {
     glint(0, -21, 4)
     c.restore()
   }
-  let flippedAt = -1,
-    previousY = 112
   let lastTick = -1,
     lastLife = 3,
+    previousY = 112,
     oldY = 112,
-    oldCol = 2,
-    oldLane = 1,
-    previousCount = 0
-  let y = 112,
     tilt = 0,
-    x = 165,
     flash = -2,
     lastDraw = 0
-  const shards: { x: number; y: number; at: number; tone: string; angle: number }[] = []
   function paint(g: Trial, running: boolean, ms: number, fraction: number) {
     const s = g.read(),
       now = ms / 1000
@@ -393,72 +428,34 @@ export function portalStage(canvas: HTMLCanvasElement, id: number) {
     if (s.t < lastTick) {
       lastTick = -1
       lastLife = 3
-      previousCount = 0
-      shards.length = 0
       flash = -2
-      oldCol = 2
-      oldLane = 1
-      oldY = previousY = y = 112
-      flippedAt = -1
+      oldY = previousY = 112
     }
     if (lastTick !== s.t) {
       if (s.life < lastLife) flash = now
-      if (id === 2 && s.t > 0 && s.t % 30 === 0) {
-        flippedAt = -1
-        const count = g.stacks.reduce((n, a) => n + a.length, 0)
-        const cleared = previousCount + 2 - count
-        for (let i = 0; i < (cleared ? 24 : 7); i++) {
-          const col = cleared >= 6 ? i % 6 : oldCol
-          shards.push({
-            x: 105 + col * 30,
-            y: cleared >= 6 ? 199 : 198 - g.stacks[col].length * 18,
-            at: now,
-            tone: cleared ? colors[i % 3] : brass,
-            angle: i * 2.4,
-          })
-        }
-        previousCount = count
-      }
       oldY = previousY
       previousY = s.y
-      oldCol = s.col
-      oldLane = s.lane
       lastLife = s.life
       lastTick = s.t
     }
     const t = s.t + (running ? fraction : 0)
-    const nextY = running ? s.y : 112 + sin(now * 3) * 3
-    tilt += (Math.max(-4, Math.min(4, nextY - oldY)) - tilt) * (1 - Math.exp(-dt * 16))
-    y = running ? oldY + (nextY - oldY) * fraction : nextY
-    const target = id === 2 ? 105 + oldCol * 30 : 90 + oldLane * 90
-    x += (target - x) * (1 - Math.exp(-dt * 34))
     background(0, 0)
     c.save()
     c.beginPath()
     c.rect(0, 25, 360, 191)
     c.clip()
-    for (let i = 0; i < 27; i++) {
-      const px = (i * 137.4 + 360 - ((t * 0.8) % 360)) % 360,
-        py = 30 + ((i * 73) % 182) + 5 * sin(now + i)
-      if (id === 1 || px < 75 || px > 285) glint(px, py, 1.7 + sin(now * 2 + i), '#ffedbdaa')
-    }
-    if (id === 1) flight(g, t, now, y, tilt)
-    else if (id === 2) shop(g, t, now, x)
-    else well(g, t, now, x)
-    for (let i = shards.length - 1; i >= 0; i--) {
-      const p = shards[i],
-        u = (now - p.at) * 2
-      if (u > 1) {
-        shards.splice(i, 1)
-        continue
+    if (id === 1) {
+      const nextY = running ? s.y : 112 + sin(now * 3) * 3
+      tilt += (Math.max(-4, Math.min(4, nextY - oldY)) - tilt) * (1 - Math.exp(-dt * 16))
+      const y = running ? oldY + (nextY - oldY) * fraction : nextY
+      for (let i = 0; i < 27; i++) {
+        const px = (i * 137.4 + 360 - ((t * 0.8) % 360)) % 360,
+          py = 30 + ((i * 73) % 182) + 5 * sin(now + i)
+        glint(px, py, 1.7 + sin(now * 2 + i), '#ffedbdaa')
       }
-      glint(
-        p.x + cos(p.angle) * 24 * u,
-        p.y - (33 + sin(p.angle) * 18) * u + 26 * u * u,
-        4 * (1 - u),
-        p.tone,
-      )
-    }
+      flight(g, t, now, y, tilt)
+    } else if (id === 2) shop(g, now)
+    else well(g, now, running ? fraction : 1)
     if (now - flash < 0.28) {
       c.globalAlpha = 0.4 * (1 - (now - flash) / 0.28)
       box(0, 0, 360, 216, '#ff5041')
@@ -466,7 +463,7 @@ export function portalStage(canvas: HTMLCanvasElement, id: number) {
     c.restore()
     box(0, 0, 360, 25, '#09152bf7')
     const tone = [ivory, '#ffdf8b', '#ffc074', '#81f7e0'][id]
-    if (id === 2) for (let j = 0; j < 3; j++) jewels![j](6 + j * 25, 3.5)
+    if (id === 2) text(en ? 'Forge' : '晶石工坊', 42, 17, 12, tone)
     else
       for (let j = 0; j < 3; j++) {
         const u = 18 + j * 19
@@ -479,10 +476,11 @@ export function portalStage(canvas: HTMLCanvasElement, id: number) {
         oval(u - 3, 9, 1.6, 1, '#fffb')
       }
     box(90, 10, 180, 5, '#304059', 3)
-    if (t > 0) box(90, 10, (180 * t) / ends[id], 5, tone, 3)
-    glint(90 + (180 * t) / ends[id], 12.5, 5, tone)
+    const progress = g.well ? g.well.level / 100 : t / ends[id]
+    if (progress > 0) box(90, 10, 180 * progress, 5, tone, 3)
+    glint(90 + 180 * progress, 12.5, 5, tone)
     text(
-      id === 3 ? Math.floor(t / 12) + ' / 100' : Math.ceil((ends[id] - t) / 20) + 's',
+      id === 3 ? g.well!.level + ' / 100' : Math.ceil((ends[id] - t) / 20) + 's',
       348,
       17,
       13,
@@ -494,10 +492,5 @@ export function portalStage(canvas: HTMLCanvasElement, id: number) {
       text(en ? 'Try again' : '挑战失败', 180, 122, 20, ivory)
     }
   }
-  return {
-    paint,
-    flip: (ms: number) => {
-      flippedAt = ms / 1000
-    },
-  }
+  return { paint }
 }

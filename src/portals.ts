@@ -1,37 +1,42 @@
+import { crystals } from './crystals'
+import { deepWell } from './deepWell'
+
 // One input per 50 ms tick. The host replays a bounded trail before granting loot.
-export const ends = [0, 320, 1200, 1200]
+export const ends = [0, 320, 1200, 2400]
 export const gateNames = ['星兽巢', '萤火穿林', '晶石工坊', '深井百层']
 export const branch = (i: number, t: number) => 330 + i * 150 - t * 3.4
+// Two directions per digit keep even a long descent inside the 1536-byte command limit.
+// A final a/b/c represents one unpaired input.
+function pack(log: string) {
+  let packed = ''
+  for (let i = 0; i < log.length; i += 2)
+    packed +=
+      i + 1 < log.length ? String(3 * Number(log[i]) + Number(log[i + 1])) : 'abc'[Number(log[i])]
+  return packed
+}
 export function trial(id: number, seed: number) {
   let t = 0,
     life = 3,
-    lane = 1,
     y = 112,
     vy = 0,
     won = false,
     grace = 0,
     log = ''
-  const stacks: number[][] = Array.from({ length: 6 }, () => [])
-  let col = 2,
-    flip = false
+  const well = id === 3 ? deepWell(seed) : null,
+    shop = id === 2 ? crystals(seed) : null
   function roll(n: number) {
     return Math.floor((Math.sin(n * 73 + seed) * 0.5 + 0.5) * 997) % 3
   }
-  const danger = () => roll(Math.floor(t / 12))
   const gap = (i: number) => 94 + roll(i) * 23
-  const pair = () => {
-    const n = Math.floor(t / 30)
-    const a = [roll(n), roll(n + 410)]
-    return flip ? a.reverse() : a
-  }
   function step(key = 0) {
-    if (won || !life || t >= 1200) return
-    if (key) log += key
-    else log += '0'
+    if (won || !life || t >= ends[id]) return
+    log += key
     const dir = key === 1 ? -1 : key === 2 ? 1 : 0
-    if (id === 3) {
-      lane = Math.max(0, Math.min(2, lane + dir))
-      if ((t + 1) % 12 === 0 && lane === danger()) life--
+    if (well) {
+      well.step(dir)
+      life = well.state.life
+      won = well.state.level === 100
+      if (won) log = pack(log)
     } else if (id === 1) {
       if (key === 3) vy = -3.8
       vy += 0.32
@@ -46,48 +51,41 @@ export function trial(id: number, seed: number) {
         vy = 0
       }
       y = Math.min(208, Math.max(31, y))
-    } else {
-      col = Math.max(0, Math.min(5, col + dir))
-      if (key === 3) flip = !flip
-      if (t % 30 === 29) {
-        for (const color of pair()) {
-          const s = stacks[col]
-          s.push(color)
-          if (s.length >= 3 && s.at(-2) === color && s.at(-3) === color) s.length -= 3
-          if (stacks.every((a) => a.length)) for (const a of stacks) a.shift()
-          if (stacks.some((a) => a.length > 8)) {
-            life = 0
-            break
-          }
-        }
-        flip = false
-      }
+    } else if (shop) {
+      shop.step(key, dir)
+      if (shop.state.over) life = 0
     }
     t++
-    if (life && t === ends[id]) won = true
+    if (t === ends[id]) {
+      if (well && !won) life = 0
+      else if (life) won = true
+    }
   }
   return {
     step,
-    danger,
     gap,
-    pair,
-
-    stacks,
-    read: () => ({ t, life, lane, y, won, grace, log, col }),
+    well: well?.state,
+    shop: shop?.state,
+    read: () => ({ t, life, y, won, grace, log }),
   }
 }
 export function verifyTrial(id: number, seed: number, log: string) {
-  if (
-    !Number.isInteger(id) ||
-    !ends[id] ||
-    typeof log !== 'string' ||
-    log.length < ends[id] ||
-    log.length > 1200 ||
-    /[^0123]/.test(log)
-  )
+  if (!Number.isInteger(id) || !ends[id] || typeof log !== 'string' || !log.length || log.length > 1200)
     return false
   const g = trial(id, seed)
-  for (const k of log) g.step(+k)
+  if (id === 3) {
+    if (!/^[0-8]*[abc]?$/.test(log)) return false
+    for (const k of log) {
+      if (k >= 'a') g.step('abc'.indexOf(k))
+      else {
+        g.step(Math.floor(+k / 3))
+        g.step(+k % 3)
+      }
+    }
+  } else {
+    if (log.length !== ends[id] || (id === 2 ? /[^01234]/ : /[^03]/).test(log)) return false
+    for (const k of log) g.step(+k)
+  }
   const s = g.read()
-  return s.won && s.t === log.length
+  return s.won && s.log === log
 }

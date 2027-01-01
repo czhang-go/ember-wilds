@@ -40,7 +40,11 @@ dialog[data-page='portal'] #items {
 }
 .gate-pad button {
   flex: 1;
-  touch-action: manipulation;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  padding-inline: 4px;
   background: #21494c;
   color: #ffdf97;
   min-height: 43px;
