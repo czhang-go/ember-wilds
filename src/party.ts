@@ -18,7 +18,9 @@ type Command =
   | ['hero', Hero]
   | ['equip', Weapon]
   | ['buy', string, number[]]
-  | ['hatch' | 'pet' | 'stop']
+  | ['gate', number, string]
+  | ['pet', number]
+  | ['stop']
 
 function point(value: unknown): value is Point {
   const o = value as Point
@@ -115,11 +117,11 @@ export function command(game: Game, id: number, data: unknown) {
         } else game.report('价格已变，请重新打开工坊', 'The price changed. Open the shop again.')
         break
       }
-      case 'hatch':
-        game.hatch()
+      case 'gate':
+        game.finishGate(a, b)
         break
       case 'pet':
-        game.togglePet()
+        game.summon(a)
         break
       case 'stop':
         input.harvest = undefined
@@ -415,8 +417,11 @@ export function guestController(local: Game, id: number, send: (cmd: Command) =>
           return false
         },
       })),
-    hatch: () => send(['hatch']),
-    togglePet: () => send(['pet']),
+    finishGate: (id, log) => {
+      send(['gate', id, log])
+      return true
+    },
+    summon: (i) => send(['pet', i]),
   }
   return { receive, controls, present: motion.present }
 }

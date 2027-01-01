@@ -21,7 +21,7 @@ test('each purple camp has its own named boss, independent of the day 30 victory
     for (const text of [m.type, spec.skill, spec.tip])
       assert.doesNotMatch(english(text), /\p{Script=Han}/u)
   }
-  assert.ok(!s.won && !s.egg)
+  assert.ok(!s.won)
 })
 for (const type of bossTypes)
   test(type + ' locks its warnings, respects the wind-up and allows dodging', () => {
@@ -72,4 +72,25 @@ test('guest sees the locked strike and takes damage at the same location as the 
   assert.equal(decode(frame()).mobs[0].barrage?.next, 1)
   assert.equal(p.hp, p.max - 21)
   assert.equal(party[1].hp, party[1].max - 7)
+})
+
+test('a distant shot breaks the missile rack and cancels the barrage', () => {
+  const g = createGame()
+  g.start('sage')
+  const { p, nodes, mobs } = g.read()
+  for (const e of [...nodes, ...mobs]) g.ecs.world.remove(e)
+  Object.assign(p, { x: 0, y: 0 })
+  g.enemy(205, 0, '机械皇帝')
+  const boss = mobs[0]
+  boss.launcher = 1
+  boss.recovery = 0
+  boss.rageUntil = 10
+  run(g, 0.05)
+  assert.ok(boss.barrage)
+  g.press(' ')
+  run(g, 0.52)
+  assert.equal(boss.launcher, 0)
+  assert.ok(!boss.barrage)
+  run(g, 1)
+  assert.ok(!boss.barrage)
 })

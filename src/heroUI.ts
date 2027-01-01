@@ -85,6 +85,8 @@ function skillText(key: Skill, p: Snapshot['p']) {
             : '半径 '
     stats.push(label + (s.blast || s.radius) / 10 + ' m')
   }
+  if (key === 'bridge' || key === 'hook' || key === 'blink')
+    stats.push(Number(s.seconds.toFixed(2)) + (en ? 's' : ' 秒'))
   if (s.damage) stats.push(en ? s.damage + ' per hit' : '每击 ' + s.damage)
   return { ...s, description, detail: stats.join(' · ') }
 }

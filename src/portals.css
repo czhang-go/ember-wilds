@@ -1,0 +1,51 @@
+#enter-gate {
+  position: fixed;
+  top: 28%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 35;
+  background: #192544ed;
+  color: #ffe6a2;
+  border-color: #ffc474;
+  box-shadow: 0 0 20px #71eed874;
+  touch-action: manipulation;
+}
+dialog[data-page='portal'] {
+  padding: 12px;
+  width: min(94vw, 590px);
+  max-height: 96dvh;
+  overflow: auto;
+}
+dialog[data-page='portal'] canvas {
+  position: static;
+  display: block;
+  width: min(100%, calc(155dvh - 235px));
+  height: auto;
+  margin: 7px auto;
+  border-radius: 12px;
+  touch-action: none;
+}
+dialog[data-page='portal'] h2 {
+  font-size: 17px;
+  margin-bottom: 2px;
+}
+dialog[data-page='portal'] #items {
+  display: none;
+}
+.gate-pad {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  clear: both;
+}
+.gate-pad button {
+  flex: 1;
+  touch-action: manipulation;
+  background: #21494c;
+  color: #ffdf97;
+  min-height: 43px;
+  font-weight: bold;
+}
+.gate-pad button:active {
+  background: #376b67;
+}

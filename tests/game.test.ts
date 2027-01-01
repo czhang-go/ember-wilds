@@ -150,7 +150,7 @@ test('lake blocks walking but allows amphibious vehicles', () => {
   g.press('f')
   assert.equal(g.read().riding, true)
 })
-test('raid timing, boss drop, hatching and companion commands', () => {
+test('raid timing and final victory without a free pet', () => {
   const g = emptyArena()
   assert.equal(g.read().nextRaid, 2 * DAY_SECONDS)
   g.read().base.hp = g.read().base.max = 100000
@@ -164,13 +164,8 @@ test('raid timing, boss drop, hatching and companion commands', () => {
   Object.assign(boss, { x: p.x + 65, y: p.y, hp: 1 })
   g.press(' ')
   run(g, 0.21)
-  assert.equal(g.read().egg, true)
-  g.hatch()
-  g.hatch()
-  assert.equal(g.read().helpers.length, 1)
-  assert.equal(g.read().pet?.follow, true)
-  g.togglePet()
-  assert.equal(g.read().pet?.follow, false)
+  assert.ok(g.read().won)
+  assert.equal(g.read().helpers.length, 0)
 })
 test('stress scene is isolated and deterministic', () => {
   const g = createGame(),
@@ -707,7 +702,7 @@ test('simultaneous kills expire separately and restarting clears unfinished boss
   run(g, 0.22)
   assert.equal(g.read().fallen.length, 3)
   assert.equal(g.read().mobs.length, 0)
-  assert.ok(g.read().won && g.read().egg)
+  assert.ok(g.read().won)
   run(g, 1.85)
   assert.equal(g.read().fallen.length, 2)
   run(g, 0.5)

@@ -344,7 +344,8 @@ export function touchControls(
     } else {
       setAction('.board', '驾驶', 'vehicle')
       const blade = p.meleeWeapon === 'blade' ? 'sword' : p.meleeWeapon
-      const shot = p.rangedWeapon === 'triple' ? 'bow' : p.hero === 'mage' ? 'magic' : 'bow'
+      const shot =
+        p.rangedWeapon === 'triple' ? 'bow' : p.hero === 'mage' || p.hero === 'link' ? 'magic' : 'bow'
       setAction(
         '.attack',
         !p.bow && blade === 'sword' ? '挥剑' : weaponName(p, p.bow ? p.rangedWeapon : p.meleeWeapon),
@@ -360,7 +361,7 @@ export function touchControls(
               : '换剑'
           : p.rangedWeapon === 'triple'
             ? '换弩'
-            : p.hero === 'mage'
+            : p.hero === 'mage' || p.hero === 'link'
               ? '换杖'
               : p.hero === 'sage'
                 ? '换弓'

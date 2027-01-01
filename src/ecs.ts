@@ -93,6 +93,9 @@ export type Building = With<Entity, 'building' | 'hp' | 'max'>
 export type Player = Entity &
   Health & {
     bag: number[]
+    wins: number[]
+    pets: { type: Species; level: number; hp?: number; ready?: number }[]
+    activePet?: number
     durability: number
     link?: { seat: number; until: number; range: number }
     boosted?: boolean

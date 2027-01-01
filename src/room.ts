@@ -3,7 +3,7 @@ import { roster, type Hero } from './heroes'
 import type { Game, Snapshot } from './simulation'
 import { command, encoder, guestController, movement } from './party'
 
-const protocol = 'EW2.'
+const protocol = 'EW3.'
 type Signal = {
   id: number
   token: string
@@ -198,7 +198,7 @@ export function createRoom(local: Game, game: Game, events: Events) {
           since = now
           count = 0
         }
-        if (typeof data !== 'string' || data.length > 512 || ++count > 160) return drop(peer)
+        if (typeof data !== 'string' || data.length > 1536 || ++count > 160) return drop(peer)
         peer.last = now
         try {
           command(local, id, JSON.parse(data))

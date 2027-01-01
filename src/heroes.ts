@@ -299,6 +299,7 @@ export function abilities(
   party: Player[] = [p],
   riding: (o: Player) => boolean = () => false,
 ) {
+  let pull: { target: Mob | Player; from: Point; end: Point; start: number } | undefined
   const enemy = (m: Mob) => alive(m) && m.type !== '鹿'
   function cast(slot: number, time: number, target?: Point) {
     const kind = heroes[p.hero].skills[slot]
@@ -355,7 +356,7 @@ export function abilities(
           const end = along(p, target, Math.min(1, 46 / Math.max(1, dist(p, target))))
           if (blocked(end.x, end.y) || obstruction(end, end, cover, 14) !== Infinity) return false
           field(target, 0.36)
-          Object.assign(target, end)
+          pull = { target, from: pos(target.x, target.y), end, start: time }
           if ('raid' in target) {
             target.stunUntil = time + spec.seconds
             target.cast = undefined
@@ -454,6 +455,20 @@ export function abilities(
     return true
   }
   function update(dt: number, time: number) {
+    if (pull) {
+      const { target, from, end, start } = pull
+      const u = Math.min(1, (time - start - 0.14) / 0.22)
+      if (
+        !alive(p) ||
+        !alive(target) ||
+        ('seat' in target && (!party.includes(target) || riding(target)))
+      )
+        pull = undefined
+      else if (u >= 0) {
+        Object.assign(target, along(from, end, u * u * (3 - 2 * u)))
+        if (u === 1) pull = undefined
+      }
+    }
     for (let i = 0; i < 3; i++) p.cooldowns[i] = Math.max(0, p.cooldowns[i] - dt)
     for (const f of p.fields) {
       const { kind } = f

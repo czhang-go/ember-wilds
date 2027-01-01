@@ -67,7 +67,13 @@ export function magic(
     const center = kind === 'wheel' ? along(f.from, f, Math.min(1, age / 0.35)) : f
     if (kind === 'hook') {
       const a = screen(f.from),
-        b = screen(along(f.from, f, Math.sin(ratio * Math.PI)))
+        b = screen(
+          along(
+            f.from,
+            f,
+            age < 0.14 ? age / 0.14 : 1 - ((age - 0.14) / 0.22) ** 2 * (3 - (2 * (age - 0.14)) / 0.22),
+          ),
+        )
       c.save()
       c.strokeStyle = color
       c.lineWidth = 4

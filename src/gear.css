@@ -86,9 +86,6 @@ dialog[data-page='gear'] {
     margin: 6px 0;
   }
 }
-dialog[data-page='gear'] #items {
-  display: none;
-}
 @media (orientation: landscape) and (max-height: 480px) {
   .gear-grid li:not(:has(button)),
   .gear-grid button {

@@ -1,3 +1,4 @@
+import { verifyTrial } from './portals'
 import { towers } from './towers'
 import { weaponName, weaponHit, forge, forged, type Weapon } from './weapons'
 import {
@@ -98,9 +99,10 @@ export function createGame(rollLoot: () => number = Math.random) {
   const respawns: number[] = []
   const drops: Drop[] = []
   let rand = randomStream(57)
-  let p: Player, base: Entity & Health, tank: Tank | null, pet: Helper | null
+  let p: Player, base: Entity & Health, tank: Tank | null
+  const species: Species[] = ['焰尾狐', '青羽灵', '紫角兽']
+  let gates: (Point & { seed: number })[] = []
   let driver: Player | null,
-    egg: boolean,
     won: boolean,
     time: number,
     round: number,
@@ -177,6 +179,8 @@ export function createGame(rollLoot: () => number = Math.random) {
       seat,
       mana: 100,
       durability: 100,
+      pets: [],
+      wins: [0, 0, 0, 0],
       bag: [12, 8, 12, 1, 0],
       arsenal: [],
       meleeWeapon: 'blade',
@@ -255,7 +259,12 @@ export function createGame(rollLoot: () => number = Math.random) {
       if (tank && (tank.crossing || tank.flying || tank.lift || water(tank.x, tank.y))) park(tank)
       driver = null
     }
-    for (const unit of [...helpers, ...builds]) if (unit.owner === id) unit.owner = 1
+    for (const unit of [...helpers, ...builds])
+      if (unit.owner === id) {
+        if (unit.follow !== undefined) world.remove(unit)
+        else unit.owner = 1
+      }
+    for (const actor of party) if (actor.link?.seat === id) delete actor.link
     world.remove(seat.p)
     party.splice(party.indexOf(seat.p), 1)
     guests.delete(id)
@@ -315,8 +324,8 @@ export function createGame(rollLoot: () => number = Math.random) {
     )
     fx = []
     fallen = []
-    tank = pet = placing = null
-    egg = won = over = false
+    tank = placing = null
+    won = over = false
     driver = null
     time = round = kills = 0
     nextValley = 12
@@ -383,6 +392,14 @@ export function createGame(rollLoot: () => number = Math.random) {
     ] as const)
       enemy(x, y, kind)
     dens.forEach((_, id) => spawnDen(id))
+    gates = [0, 1, 2, 3].map((i) => {
+      const angle = i * 2.094 + Math.random() * 0.9
+      const radius = 650 + Math.random() * 850
+      const at = i
+        ? spawnPoint(radius * Math.cos(angle), radius * Math.sin(angle), 32)
+        : spawnPoint(-210, -30, 24)
+      return { ...at, seed: Math.floor(Math.random() * 10000) }
+    })
   }
   function beam(a: Point, b: Point, color = '#ffdf83') {
     fx.push({ ...pos(a.x, a.y), end: pos(b.x, b.y), color, life: 0.14, tower: 'building' in a })
@@ -505,8 +522,8 @@ export function createGame(rollLoot: () => number = Math.random) {
       )
     }
     if (m.type === '王') {
-      egg = won = true
-      say('首领已倒下！按 B 孵化神秘蛋')
+      won = true
+      say('首领已倒下！自由探索', 'You won! Keep exploring.')
     }
   }
   function harvest(o: Resource, a: Entity) {
@@ -1111,7 +1128,8 @@ export function createGame(rollLoot: () => number = Math.random) {
     if (!alive(p)) return
     p.targeting = null
     placing = placing === type ? null : type
-    say(placing ? '点击附近空地建造 · 右键取消' : '取消建造')
+    if (placing === '墙') say('从空地拖出一排墙 · 每段 3 木材', 'Drag to build a row · 3 wood each')
+    else say(placing ? '点击附近空地建造 · 右键取消' : '取消建造')
   }
   function valid(o: Point) {
     return (
@@ -1327,22 +1345,63 @@ export function createGame(rollLoot: () => number = Math.random) {
     else
       unit.defense = {
         range: 340,
-        damage: type === '紫角兽' ? 42 : 24,
-        interval: 0.74,
-        splash: type === '焰尾狐' ? 12 : 0,
+        damage: type === '紫角兽' ? 16 : type === '青羽灵' ? 8 : 12,
+        interval: type === '紫角兽' ? 1.6 : 1.2,
+        splash: type === '焰尾狐' ? 7 : 0,
       }
     if (type === '青羽灵') unit.healing = 0
     if (type !== '采' && type !== '战') unit.follow = true
     world.add(unit)
     return unit
   }
-  function hatch() {
-    if (!alive(p)) return
-    if (!egg) return
-    const species: Species[] = ['焰尾狐', '青羽灵', '紫角兽']
-    pet = companion(species[Math.floor(Math.random() * 3)])
-    egg = false
-    say(pet.type + ' 已加入队伍！', english(pet.type) + ' joined your team!')
+  function finishGate(id: number, log: string) {
+    const gate = gates[id]
+    const today = Math.floor(time / DAY_SECONDS) + 1
+    if (
+      !Number.isInteger(id) ||
+      !gate ||
+      over ||
+      !alive(p) ||
+      driver === p ||
+      dist(gate, p) > 115 ||
+      p.wins[id] === today ||
+      !verifyTrial(id, gate.seed, log)
+    )
+      return false
+    p.wins[id] = today
+    const pool = species.filter((type) => !p.pets.some((pet) => pet.type === type))
+    if (id === 0 && pool.length) {
+      const type = pool[Math.floor(Math.random() * pool.length)]
+      p.pets.push({ type, level: 1 })
+      say('捕获 ' + type + ' · 打开装备放出', english(type) + ' · Open Gear to call it!')
+    } else {
+      p.bag[2] += 4
+      p.bag[4]++
+      say('奖励 · 4 金币，1 星晶', 'Won 4 gold and 1 gem!')
+    }
+    return true
+  }
+  function summon(i: number) {
+    if (!alive(p) || over || !Number.isInteger(i) || !p.pets[i]) return
+    const old = helpers.find((b) => b.owner === p.seat && b.follow !== undefined)
+    if (old && p.activePet !== undefined) {
+      const stored = p.pets[p.activePet]
+      stored.hp = old.hp
+      stored.ready = time + old.cd
+      world.remove(old)
+      if (p.activePet === i) {
+        delete p.activePet
+        return
+      }
+    }
+    p.activePet = i
+    const pet = p.pets[i],
+      unit = companion(pet.type)
+    unit.hp = pet.hp ?? 80
+    unit.cd = Math.max(0, (pet.ready ?? 0) - time)
+    if (!unit.hp) unit.reviveAt = time + 12
+    unit.defense!.damage += 3 * (pet.level - 1)
+    if (unit.healing !== undefined) unit.healing = 4
   }
   function offers() {
     const list: (Omit<Recipe, 'buy'> & { apply: () => void })[] = []
@@ -1361,7 +1420,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       ['购买武器', weapon.shop],
     ] as const)
       recipe(
-        name === '强化剑与弩' && p.hero === 'mage' ? '强化剑与杖' : name,
+        name === '强化剑与弩' && (p.hero === 'mage' || p.hero === 'link') ? '强化剑与杖' : name,
         cost,
         upgrade,
         () => p.gun++,
@@ -1468,6 +1527,22 @@ export function createGame(rollLoot: () => number = Math.random) {
       }
     }
 
+    if (p.activePet !== undefined) {
+      const pet = p.pets[p.activePet]
+      const cost = price(0, 0, pet.level * 2)
+      cost[3] = 2 * pet.level
+      recipe(
+        '喂养伙伴',
+        cost,
+        tr(pet.type) + ' Lv.' + pet.level + (en ? ' · +3 hit' : ' · 攻击 +3'),
+        () => {
+          pet.level++
+          const b = helpers.find((o) => o.owner === p.seat && o.follow !== undefined)
+          if (b?.defense) b.defense.damage += 3
+        },
+        pet.level >= 5,
+      )
+    }
     const tier = (base.fireLevel ?? 0) + 1
     recipe(
       '修复武器',
@@ -1668,8 +1743,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       riding: driver === p,
       party,
       driver,
-      pet,
-      egg,
+      gates,
       won,
       time,
       round,
@@ -1735,18 +1809,12 @@ export function createGame(rollLoot: () => number = Math.random) {
     cast,
     click,
     collect,
-    hatch,
+    finishGate,
+    summon,
     recipes,
     cancel: () => {
       p.targeting = null
       placing = null
-    },
-    togglePet: () => {
-      if (!alive(p)) return
-      if (pet) {
-        pet.follow = !pet.follow
-        if (pet.follow) pet.owner = p.seat
-      }
     },
     challenge: () => {
       if (round < 4) {

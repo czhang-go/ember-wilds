@@ -97,6 +97,7 @@ function tree() {
   return { torso, head, arm }
 }
 function emperor() {
+  const launcher = new Sculpt()
   const torso = new Sculpt()
     .block(steel, 0, 24, 0, 53, 56, 37)
     .block(soot, 0, 49, 0, 77, 32, 44)
@@ -117,12 +118,13 @@ function emperor() {
     torso
       .block(ivory, k * 22, 44, 15, 27, 29, 22, k * 0.38)
       .block(red, k * 24, 13, 8, 17, 26, 31, k * 0.2)
+    launcher
       .block(steel, k * 40, 63, -12, 27, 41, 25, 0, 0, -0.28)
       .block(soot, k * 40, 78, 2, 24, 21, 10)
-    for (let j = -1; j <= 1; j++) torso.oval(fire, k * 40 + j * 7, 79, 8, 3, 6, 4)
+    for (let j = -1; j <= 1; j++) launcher.oval(fire, k * 40 + j * 7, 79, 8, 3, 6, 4)
     arm.rod(steel, v(k * 6, -44, 23), v(k * 6, -44, 50), 6, 5).oval(ice, k * 6, -44, 50, 4, 4, 4)
   }
-  return { torso, head, arm }
+  return { torso, head, arm, launcher }
 }
 function shade() {
   const torso = new Sculpt()
@@ -183,7 +185,13 @@ function dragon() {
 }
 
 const recipes = { 牛头人: bull, 神木精: tree, 机械皇帝: emperor, 黑炎魔: shade, 九头魔龙: dragon }
-type Kit = { torso: T.InstancedMesh; head: T.InstancedMesh; arm: T.InstancedMesh; axe?: T.InstancedMesh }
+type Kit = {
+  torso: T.InstancedMesh
+  head: T.InstancedMesh
+  arm: T.InstancedMesh
+  axe?: T.InstancedMesh
+  launcher?: T.InstancedMesh
+}
 export function titanModels(
   batch: (s: Sculpt) => T.InstancedMesh,
   part: T.Object3D,
@@ -209,6 +217,7 @@ export function titanModels(
       const model = recipes[type]()
       kit = { torso: batch(model.torso), head: batch(model.head), arm: batch(model.arm) }
       if ('axe' in model && model.axe instanceof Sculpt) kit.axe = batch(model.axe)
+      if ('launcher' in model && model.launcher instanceof Sculpt) kit.launcher = batch(model.launcher)
       kits.set(type, kit)
     }
     const age = m.barrage ? time - m.barrage.at : 0
@@ -242,6 +251,7 @@ export function titanModels(
       stamp(mesh)
     }
     put(kit.torso, 0, y, 0, 0.18 * swing - 0.13 * wind, 0.12 * run * sin(q))
+    if (kit.launcher && m.launcher !== 0) stamp(kit.launcher)
     if (hydra) {
       for (let i = -4; i <= 4; i++) {
         const a = i * 0.328,

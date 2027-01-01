@@ -35,6 +35,11 @@ export const tours = new Map([
 // A fresh, opt-in test drive. Use the real recipes and leave the starting inventory intact.
 export function loadTrial(game: Game, key: string | null) {
   const { p, nodes, mobs, bag, helpers } = game.read()
+  if (key && ['den', 'glow', 'gems', 'well'].includes(key)) {
+    const { x, y } = game.read().gates[['den', 'glow', 'gems', 'well'].indexOf(key)]
+    Object.assign(p, { x: x + 65, y })
+    return true
+  }
   if (key === 'lure') {
     for (const m of [...mobs]) game.ecs.world.remove(m)
     Object.assign(p, { x: 286, y: -1670 })

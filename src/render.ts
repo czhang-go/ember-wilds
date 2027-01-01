@@ -1,3 +1,4 @@
+import { gateNames } from './portals'
 import { weaponName } from './weapons'
 import type { SkillAim } from './skillStick'
 import { bossMagic } from './views/bossMagic'
@@ -487,6 +488,30 @@ export function draw(
     state.drops,
     cameraLift,
   )
+  for (const [id, gate] of state.gates.entries()) {
+    const a = screen(gate)
+    if (a.x < -75 || a.y < -75 || a.x > W + 75 || a.y > H + 120) continue
+    const tone = id ? '#80f9fa' : '#ffcd70'
+    c.save()
+    c.translate(a.x, a.y)
+    c.scale(zoom, zoom)
+    glow(0, -34, 62, tone + '66')
+    c.beginPath()
+    c.ellipse(0, -34, 24, 36, 0, 0, tau)
+    c.fillStyle = '#241844db'
+    c.fill()
+    c.strokeStyle = tone
+    c.lineWidth = 4
+    c.stroke()
+    c.lineDashOffset = -clock * 30
+    c.setLineDash([10, 5])
+    c.beginPath()
+    c.ellipse(0, -34, 31, 42, 0, 0, tau)
+    c.stroke()
+    c.restore()
+    label(['✦', '➤', '◆', '▼'][id], a.x, a.y - 34 * zoom, 18, tone)
+    label(tr(gateNames[id]), a.x, a.y - 80 * zoom - 7, 12, tone)
+  }
   // Keep the canopy opaque. Only indicate where the ranger is when leaves cross the camera ray.
   if (
     !riding &&
@@ -688,7 +713,7 @@ export function draw(
           poly('#b8feff', 7, 0, -3, -4, -3, 4)
           return
         }
-        if (actor.hero === 'mage' || b.star) {
+        if (actor.hero === 'mage' || actor.hero === 'link' || b.star) {
           const tone = b.star ? '#fff385' : '#7bdefe'
           for (let i = 5; i >= 0; i--) glow(-i * 6, Math.sin(clock * 27 - i) * 3, 15 - i * 2, tone)
           oval(0, 0, 6, 5, '#fff')
@@ -736,6 +761,24 @@ export function draw(
       continue
     }
     let b = screen(f.end)
+    if (['#ffa958', '#d591ff', '#6efecf', '#66ffe1'].includes(f.color)) {
+      const u = 1 - f.life / 0.14,
+        x = b.x,
+        y = b.y - 15 * zoom
+      if (f.color === '#ffa958') {
+        glow(x, y, zoom * (14 + 60 * u), '#ff7e2799')
+        c.beginPath()
+        c.ellipse(x, b.y, 95 * u * zoom, 95 * u * zoom * Y, 0, 0, tau)
+        c.strokeStyle = f.color
+        c.stroke()
+      } else if (f.color === '#d591ff') {
+        for (const d of [-1, 1]) line(x + d * u * 24, y - 26, x - d * u * 24, y + 23, f.color, 3)
+      } else {
+        const yy = y - u * 32
+        line(x - 8, yy, x + 8, yy, f.color, 4)
+        line(x, yy - 8, x, yy + 8, f.color, 4)
+      }
+    }
     if (f.tower) {
       const start = a.y - 86 * vertical * zoom
       const dx = b.x - a.x,
@@ -1007,7 +1050,7 @@ function icon(type: string, x: number, y: number, p: Player, riding: boolean, s 
       else poly(mint, 17, -17, 11, -3, 3, -2, 4, -10)
       return
     }
-    if (type === '射' && p.bow && !riding && p.hero === 'mage') {
+    if (type === '射' && p.bow && !riding && (p.hero === 'mage' || p.hero === 'link')) {
       line(-13, 13, 9, -9, '#bc9adc', 4)
       poly('#9defff', 1, -11, 12, -16, 16, -4, 5, -3)
       glow(10, -9, 12, '#70dcff')
@@ -1095,7 +1138,7 @@ function locationName(p: Point) {
 }
 
 function hud(state: Snapshot, speed: number, active: boolean) {
-  const { p, base, nodes, bag, mobs, egg, won, round, tank, riding, ttl, placing } = state
+  const { p, base, nodes, bag, mobs, won, round, tank, riding, ttl, placing } = state
   const notice = en ? state.noticeEn : state.notice
   const { day, bossTimer, raidTimer, keys } = state
   const screen = (o: Point) => project(o, p)
@@ -1209,15 +1252,13 @@ function hud(state: Snapshot, speed: number, active: boolean) {
     'left',
   )
   label(
-    egg
-      ? '按 B 孵化神秘蛋'
-      : won
-        ? '首领已击败 · 自由探索'
-        : round === 4 || state.nextRaid - state.time > 30
-          ? raidStatus(state)
-          : en
-            ? `Wave ${round + 1} in ${raidTimer}`
-            : '第 ' + (round + 1) + ' 关  ·  ' + raidTimer + ' 后遭袭',
+    won
+      ? '首领已击败 · 自由探索'
+      : round === 4 || state.nextRaid - state.time > 30
+        ? raidStatus(state)
+        : en
+          ? `Wave ${round + 1} in ${raidTimer}`
+          : '第 ' + (round + 1) + ' 关  ·  ' + raidTimer + ' 后遭袭',
     W - 228,
     141,
     14,
@@ -1372,7 +1413,6 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean, aim?: SkillAi
     ttl,
     notice,
     placing,
-    egg,
   } = state
   const x = safe.left + 8,
     y = safe.top + 7,
@@ -1426,13 +1466,11 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean, aim?: SkillAi
     mint,
   )
   label(
-    egg
-      ? '工坊孵蛋'
-      : won
-        ? locationName(p)
-        : round === 4 || state.nextRaid - state.time > 30
-          ? raidStatus(state)
-          : (en ? 'Wave ' : '兽群 ') + raidTimer,
+    won
+      ? locationName(p)
+      : round === 4 || state.nextRaid - state.time > 30
+        ? raidStatus(state)
+        : (en ? 'Wave ' : '兽群 ') + raidTimer,
     dayMid,
     y + 40,
     10,

@@ -1,5 +1,10 @@
 // Chinese names are also entity IDs. Translate display text only, never the IDs.
 const words: Record<string, string> = {
+  喂养伙伴: 'Feed pet',
+  星兽巢: 'Star den',
+  萤火穿林: 'Glow flight',
+  晶石工坊: 'Gem shop',
+  深井百层: 'Deep well',
   修复武器: 'Fix weapons',
   升级营火: 'Grow fire',
   星链: 'Hook',
@@ -205,7 +210,6 @@ const words: Record<string, string> = {
   出售物资: 'Sell wood and ore',
   '换取 6 金币': 'Get 6 gold',
   '随身工坊　/　商店': 'Build and buy',
-  孵化神秘蛋: 'Hatch the egg',
   随机获得一位伙伴: 'Meet a new pet!',
   焰尾狐: 'Fire Fox',
   青羽灵: 'Blue Bird',
@@ -339,7 +343,6 @@ const words: Record<string, string> = {
   落日矿场: 'Sun Mine',
   赤枫猎营: 'Red Camp',
   '狩猎成功　鲜肉 +2': 'You got 2 meat!',
-  '首领已倒下！按 B 孵化神秘蛋': 'You won! Hatch the egg in the shop.',
   '星晶 +1　矿石 +4': '+1 gem  +4 ore',
   换个方向靠近资源: 'Try the other side.',
   '裂角兽王从西岸来袭！': 'The Horn King is coming from the west!',
@@ -363,7 +366,6 @@ const words: Record<string, string> = {
   '射程 280': 'Range 28 m',
   荒野探索: 'Explore',
   首领来袭: 'Boss attack!',
-  '按 B 孵化神秘蛋': 'B · Hatch the egg',
   '首领已击败 · 自由探索': 'You won! Explore the map.',
   '巡逻试战　·　按 R 换弩开始　·　蓝圈为机器人巡逻范围': 'Press R to start. Bots guard the blue circle.',
   '荒野试战　·　横移躲开冲锋，按 R 换弩打断治疗':
@@ -374,7 +376,6 @@ const words: Record<string, string> = {
     'WASD to drive · Space to attack · F to get out · Scroll to zoom',
   'WASD 移动　·　空格挥剑　·　R 切换连弩　·　长按 E 采集':
     'WASD to move · Space to hit · R to switch · Hold E to gather',
-  工坊孵蛋: 'Shop · Egg',
   '点换弩开始 · 蓝圈内巡逻': 'Tap Bow. Bots guard the blue circle.',
   '荒野试战 · 躲冲锋 · 换弩打灯蛾': 'Dodge the rhino. Shoot the moth.',
   '拖动定位 · 点建造确认': 'Drag to aim. Tap Build.',

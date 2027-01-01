@@ -70,7 +70,8 @@ export function unitSystems(
     for (const b of helpers) {
       if (b.reviveAt || b.harvester || b.scout) continue
       const target = b.follow === false ? base : owner(b)
-      if (dist(b, target) > 66) travel(b, target, dt * 285, time, true)
+      if (dist(b, target) > 500) Object.assign(b, { x: target.x, y: target.y })
+      else if (dist(b, target) > 66) travel(b, target, dt * 285, time, true)
     }
   }
   function healingSystem(dt: number) {
@@ -104,11 +105,21 @@ export function unitSystems(
         b.cd = 0.12
         continue
       }
+      if (b.type === '紫角兽' && !victim.leader && victim.type !== '王' && !wildBoss(victim.type))
+        victim.stunUntil = Math.max(victim.stunUntil ?? 0, time + 0.36)
       if (b.tower === 0) victim.chillUntil = Math.max(victim.chillUntil ?? 0, time + 2)
       beam(
         b,
         victim,
-        b.tower !== undefined ? towers[b.tower].color : b.follow !== undefined ? '#ffa958' : '#8ce8fa',
+        b.tower !== undefined
+          ? towers[b.tower].color
+          : b.type === '青羽灵'
+            ? '#66ffe1'
+            : b.type === '紫角兽'
+              ? '#d591ff'
+              : b.follow !== undefined
+                ? '#ffa958'
+                : '#8ce8fa',
       )
       if (weapon.splash)
         for (const other of mobs)

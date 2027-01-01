@@ -71,7 +71,7 @@ test('defeating the king before impact cancels its slam', () => {
   Object.assign(king, { hp: 1, x: p.x + 55, y: p.y })
   g.press(' ')
   run(g, quake.windup + 0.1)
-  assert.equal(g.read().egg, true)
+  assert.equal(g.read().won, true)
   assert.equal(p.hp, p.max)
   assert.equal(king.action, undefined)
 })

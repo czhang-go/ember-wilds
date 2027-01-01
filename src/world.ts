@@ -289,6 +289,32 @@ export class World {
         青羽灵: ice,
       }
       this.add('gem', color[o.type], 0, 0, 0, 33, 27, 29)
+      const wave = o.reviveAt ? 0 : sin(t * 9)
+      if (o.type === '焰尾狐') {
+        for (const k of [-1, 0, 1]) {
+          this.add('gem', 0xff8a31, k * 12, 7 + wave * 3, -17, 13, 16, 32, 0.64, -k * 0.42)
+          this.add('gem', 0xffecc5, k * 17, 16 + wave * 4, -28, 9, 10, 15, 0.64, -k * 0.42)
+        }
+      } else if (o.type === '青羽灵') {
+        for (const k of [-1, 1])
+          for (let i = 0; i < 3; i++)
+            this.add(
+              'gem',
+              i === 0 ? 0xeaffff : 0x40ddc9,
+              k * (17 + i * 4),
+              6 + wave * (7 + i * 2),
+              6 - i * 7,
+              24,
+              6,
+              11,
+              0,
+              k * 0.3,
+              k * (wave * 0.72 + 0.28),
+            )
+      } else {
+        this.add('cone', 0xffdc84, 0, 18, 7, 11, 34, 10, 0.36)
+        for (const k of [-1, 1]) this.add('shard', 0xf6b5ff, k * 17, 5, 0, 10, 24, 11, 0, 0, -k * 0.48)
+      }
       this.add('box', dark, 0, 0, 12, 23, 13, 7)
       for (const k of [-1, 1]) {
         this.add('box', ice, k * 6, 0, 16, 4, 5, 2)

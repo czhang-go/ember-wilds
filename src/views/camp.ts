@@ -262,7 +262,7 @@ export class CampView {
     }
     this.previewFactory.begin(1)
     this.previewTower.begin(1)
-    this.previewWall.begin(8)
+    this.previewWall.begin(8 * (preview?.row?.length ?? 1))
     if (preview) {
       const ghost =
         preview.type === '工厂'
@@ -272,7 +272,12 @@ export class CampView {
             : this.previewWall
       ghost.tint(preview.valid)
       if (preview.type !== '墙') ghost.add(preview, -0.28)
-      else for (const span of wallSpans(preview, builds)) ghost.add(preview, span.yaw, span.scale)
+      else {
+        const row = (preview.row ?? [preview]).map((o) => ({ ...o, type: '墙' }))
+        const sites = [...builds, ...row]
+        for (const wall of row)
+          for (const span of wallSpans(wall, sites)) ghost.add(wall, span.yaw, span.scale)
+      }
     }
   }
   render(base: Point, shop: Point, builds: Building[], preview: Preview | null, t: number) {
