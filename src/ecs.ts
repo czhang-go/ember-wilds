@@ -84,6 +84,7 @@ export type Building = With<Entity, 'building' | 'hp' | 'max'>
 export type Player = Entity &
   Health & {
     bag: number[]
+    mana: number
     goldLost?: number
     arsenal: Forged[]
     meleeWeapon: 'blade' | 'spear' | 'axe'

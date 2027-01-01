@@ -21,6 +21,7 @@ export const shifting = (tank: Tank, time: number) =>
 export const formName = (tank: Tank) => (tank.vehicle ? vehicles : forms)[tank.mode]
 export const changingAltitude = (tank: Tank) => (tank.lift ?? 0) !== Number(!!tank.flying)
 export const melee = (tank: Tank) => tank.mode === 2 && !tank.vehicle
+export const machineRange = (tank: Tank) => (melee(tank) ? 138 : [390, 480, 290, 385, 430][tank.mode])
 export const driveSpeed = (tank: Tank) =>
   (tank.vehicle
     ? [155, 198, 420, 265, tank.flying ? 490 : 185]
@@ -86,7 +87,7 @@ export function shoot(
 ) {
   const dx = Math.cos(pilot.angle),
     dy = Math.sin(pilot.angle)
-  const range = melee(tank) ? 138 : [390, 480, 290, 385, 430][tank.mode]
+  const range = machineRange(tank)
   const end = pos(pilot.x + dx * range, pilot.y + dy * range)
   function breakNode(n: Resource) {
     n.hp = 0

@@ -1,5 +1,6 @@
 import { en, tr } from './i18n'
 import {
+  manaCosts,
   heroes,
   roster,
   skillStats,
@@ -158,6 +159,8 @@ export function skillBar(act: (k: string) => void) {
           '<span>' +
           (mobile ? '' : skillKeys[i].toUpperCase() + ' ') +
           tr(s.name) +
+          ' · ' +
+          manaCosts[i] +
           '</span><b></b>'
         b.title =
           tr(s.name) +
@@ -170,7 +173,8 @@ export function skillBar(act: (k: string) => void) {
     }
     buttons.forEach((b, i) => {
       const cd = Math.ceil(p.cooldowns[i])
-      b.disabled = cd > 0
+      const disabled = cd > 0 || p.mana < manaCosts[i]
+      if (b.disabled !== disabled) b.disabled = disabled
       const label = cd ? String(cd) : ''
       if (b.lastChild!.textContent !== label) b.lastChild!.textContent = label
       b.classList.toggle('armed', p.targeting === i)

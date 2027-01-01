@@ -257,3 +257,15 @@ test('vehicles use ramps and a tree on a ledge blocks climbing until the cannon 
   run(g, 1.12)
   assert.equal(height(p.x, p.y), 105)
 })
+
+test('held attack tracks a side target while the stick keeps driving east', () => {
+  const { g, p } = flight()
+  const m = g.enemy(p.x, p.y + 110)
+  m.stunUntil = 4
+  const start = p.x
+  g.input.stick = pos(1, 0)
+  g.input.keys[' '] = true
+  run(g, 0.15)
+  assert.equal(m.hp < m.max, true)
+  assert.equal(p.x > start + 5, true)
+})

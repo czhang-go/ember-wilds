@@ -1,6 +1,6 @@
 import { forged, type Weapon } from './weapons'
 import type { Controls, Mob, Point, Resource } from './ecs'
-import { heroes, roster, skillKeys, skills, type Hero } from './heroes'
+import { manaCosts, heroes, roster, skillKeys, skills, type Hero } from './heroes'
 import type { Game, Snapshot } from './simulation'
 import { pos } from './math'
 import { guestMotion } from './guestMotion'
@@ -263,7 +263,7 @@ export function guestController(local: Game, id: number, send: (cmd: Command) =>
   }
   function cast(slot: number, at?: Point) {
     const p = state.p
-    if (state.riding || p.cooldowns[slot] > 0) return false
+    if (state.riding || p.mana < manaCosts[slot] || p.cooldowns[slot] > 0) return false
     const cancel = p.targeting === slot
     local.cancel()
     input.held = false

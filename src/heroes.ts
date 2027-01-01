@@ -212,6 +212,7 @@ export const heroes = {
 } as const
 export type Hero = keyof typeof heroes
 export const roster = Object.keys(heroes) as Hero[]
+export const manaCosts = [18, 26, 36]
 export const skillKeys = ['z', 'x', 'c']
 export const swordName = (hero: Hero) => (hero === 'guard' ? '巨剑' : '长剑')
 export function equipHero(p: Player, id: Hero) {
@@ -254,7 +255,7 @@ export function abilities(
   const enemy = (m: Mob) => alive(m) && m.type !== '鹿'
   function cast(slot: number, time: number, target?: Point) {
     const kind = heroes[p.hero].skills[slot]
-    if (!kind || p.cooldowns[slot] > 0) return false
+    if (!kind || p.mana < manaCosts[slot] || p.cooldowns[slot] > 0) return false
     const spec = skillStats(kind, p)
     if (spec.range && !target) {
       p.targeting = p.targeting === slot ? null : slot
@@ -360,6 +361,7 @@ export function abilities(
         field(p, spec.seconds)
         break
     }
+    p.mana -= manaCosts[slot]
     p.cooldowns[slot] = spec.cd
     p.targeting = null
     p.work = null

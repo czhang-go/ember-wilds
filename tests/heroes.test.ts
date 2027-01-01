@@ -321,3 +321,21 @@ test('level six healing, star arrows, control and personal buffs use the caster 
   assert.ok(ranger.cast(2))
   assert.equal(ranger.read().p.fields[0].duration, 6)
 })
+
+test('mana is spent on success only and refills faster by the fire', () => {
+  const g = arena('mage'),
+    { p } = g.read()
+  g.cast(0)
+  assert.equal(p.mana, 100)
+  assert.equal(g.cast(0, { x: 9000, y: 0 }), false)
+  assert.equal(p.mana, 100)
+  assert.equal(g.cast(0, { x: 0, y: 0 }), true)
+  assert.equal(p.mana, 82)
+  p.mana = 0
+  assert.equal(g.cast(1), false)
+  g.update(0.5)
+  assert.equal(p.mana, 5)
+  p.x = 500
+  g.update(0.5)
+  assert.equal(p.mana, 6)
+})

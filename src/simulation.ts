@@ -12,7 +12,7 @@ import {
 } from './hunts'
 import { bosses, wildBoss, bossType } from './bosses'
 import { english, en, tr } from './i18n'
-import { abilities, heroes, equipHero, skillKeys, type Hero } from './heroes'
+import { manaCosts, abilities, heroes, equipHero, skillKeys, type Hero } from './heroes'
 import {
   costs,
   crystalSlot,
@@ -61,6 +61,7 @@ import {
   forms,
   formName,
   driveSpeed,
+  machineRange,
   shoot,
   shifting,
   changingAltitude,
@@ -169,6 +170,7 @@ export function createGame(rollLoot: () => number = Math.random) {
   function makePlayer(hero: Hero, seat: number) {
     const p: Player = {
       seat,
+      mana: 100,
       bag: [12, 8, 12, 1, 0],
       arsenal: [],
       meleeWeapon: 'blade',
@@ -865,6 +867,7 @@ export function createGame(rollLoot: () => number = Math.random) {
   }
   function playerSystem(dt: number) {
     const { keys, held } = input
+    p.mana = Math.min(100, p.mana + dt * (dist(p, base) <= 165 ? 10 : 2))
     const dx = input.stick?.x ?? Number(!!keys.d) - Number(!!keys.a),
       dy = input.stick?.y ?? Number(!!keys.s) - Number(!!keys.w)
     const machine = driver === p ? tank : null
@@ -906,7 +909,22 @@ export function createGame(rollLoot: () => number = Math.random) {
     Object.assign(machine, pos(p.x, p.y))
     if (locked) return
     if (held || p.clicked) turn(Math.atan2(input.aim.y - p.y, input.aim.x - p.x))
-    else if (dx || dy) turn(Math.atan2(dy, dx))
+    else if (keys[' '] && p.cd <= 0) {
+      let target: Mob | undefined,
+        range = machineRange(machine)
+      for (const m of mobs) {
+        if (!alive(m) || m.type === '鹿') continue
+        const d = dist(p, m)
+        if (d < range && obstruction(p, m, cover, 6) === Infinity) {
+          target = m
+          range = d
+        }
+      }
+      if (target) {
+        turn(Math.atan2(target.y - p.y, target.x - p.x))
+        p.aim = 0.23
+      } else if (dx || dy) turn(Math.atan2(dy, dx))
+    } else if ((dx || dy) && p.aim <= 0) turn(Math.atan2(dy, dx))
     machine.facing = Math.PI / 2 - p.angle
     if ((keys[' '] || held || p.queue > 0) && p.cd <= 0) {
       p.clicked = false
@@ -974,6 +992,7 @@ export function createGame(rollLoot: () => number = Math.random) {
         down(actor)
         if (time + 1e-8 < actor.reviveAt!) continue
         Object.assign(actor, spawnPoint(actor.seat % 2 ? 85 : -85, actor.seat <= 2 ? 55 : -65, 14))
+        actor.mana = 100
         actor.hp = actor.max
         actor.reviveAt = undefined
         actor.goldLost = undefined
@@ -1384,6 +1403,10 @@ export function createGame(rollLoot: () => number = Math.random) {
       p.cooldowns[slot] > 0
     )
       return false
+    if (p.mana < manaCosts[slot]) {
+      say('魔法不足，靠近营火加快恢复', 'Low mana. Stay near the fire.')
+      return false
+    }
     if (!at) ttl = 0
     placing = null
     input.held = false

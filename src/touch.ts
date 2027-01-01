@@ -85,8 +85,24 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
       /* An interrupted touch can vanish before capture. */
     }
   }
-  function steer(e: PointerEvent) {
-    if (joystick !== e.pointerId) return
+  let moveTouch: number | undefined
+  // Safari may cancel a captured pointer while the original finger is still down.
+  stick.addEventListener(
+    'touchstart',
+    (e) => {
+      if (moveTouch === undefined) moveTouch = e.changedTouches[0]?.identifier
+    },
+    { passive: true },
+  )
+  window.addEventListener(
+    'touchmove',
+    (e) => {
+      if (moveTouch === undefined) return
+      for (const t of Array.from(e.changedTouches)) if (t.identifier === moveTouch) steer(t)
+    },
+    { passive: true },
+  )
+  function steer(e: PointerEvent | Touch) {
     const box = stick.getBoundingClientRect()
     const unit = stick.offsetWidth / box.width
     const dx = (e.clientX - box.left - box.width / 2) * unit,
@@ -99,7 +115,7 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
   }
   function stopMoving() {
     input.stick = undefined
-    joystick = undefined
+    joystick = moveTouch = undefined
     knob.style.transform = ''
   }
   function stopAttack() {
@@ -118,6 +134,7 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
   }
   stick.onpointerdown = (e) => {
     // A fresh press can take over after an OS gesture swallowed the previous release.
+    if (joystick !== undefined && stick.hasPointerCapture(joystick)) return
     capture(stick, e)
     joystick = e.pointerId
     start()
@@ -128,7 +145,7 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
     (e) => {
       if (e.pointerId !== joystick) return
       if (e.pointerType === 'mouse' && !e.buttons) stopMoving()
-      else steer(e)
+      else if (moveTouch === undefined) steer(e)
     },
     true,
   )
@@ -140,7 +157,9 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
     act(' ')
   }
   function endControl(e: PointerEvent) {
-    if (e.pointerId === joystick) stopMoving()
+    // Capture may move from a child icon to the button on the first drag.
+    if (e.type === 'lostpointercapture' && e.pointerType === 'touch') return
+    if (e.pointerId === joystick && (e.type !== 'pointercancel' || moveTouch === undefined)) stopMoving()
     if (e.pointerId === trigger) stopAttack()
   }
   for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
@@ -148,6 +167,8 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
   // Safari can end a gesture without the final pointer event. Never clear one
   // thumb just because the other thumb lifted.
   const endGesture = (e: TouchEvent) => {
+    if (moveTouch !== undefined && !Array.from(e.touches).some((t) => t.identifier === moveTouch))
+      stopMoving()
     if (!e.touches.length) {
       aim.reset()
       stopMoving()
@@ -337,7 +358,16 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
                 : '换弩',
         p.bow ? blade : shot,
       )
-      const nearby = nearest(p, s.nodes.filter(alive), 245)
+      let nearby: (typeof s.nodes)[number] | undefined,
+        best = 245 * 245
+      for (const node of s.nodes) {
+        if (!alive(node)) continue
+        const d = (node.x - p.x) ** 2 + (node.y - p.y) ** 2
+        if (d < best) {
+          best = d
+          nearby = node
+        }
+      }
       setAction(
         '.secondary',
         input.harvest
