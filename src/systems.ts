@@ -55,7 +55,7 @@ export function unitSystems(
       if (b.reviveAt) continue
       const p = owner(b)
       b.healing -= dt
-      if (b.healing <= 0 && dist(p, b) < 130) {
+      if (alive(p) && b.healing <= 0 && dist(p, b) < 130) {
         p.hp = Math.min(p.max, p.hp + 5)
         b.healing = 4
         beam(b, p, '#6efecf')
@@ -92,6 +92,7 @@ export function unitSystems(
   const bossTurn = bossAI(ecs, nav, party, base, damage, fireSpine)
   const skills = enemySkills(ecs, nav, p, base, damage, beam, party)
   function enemySystem(dt: number, time: number) {
+    const living = party.filter(alive)
     for (let m of mobs) {
       m.flash -= dt
       if (!alive(m)) continue
@@ -101,9 +102,9 @@ export function unitSystems(
         continue
       }
       const step = (m.rootUntil ?? 0) > time ? 0 : (m.chillUntil ?? 0) > time ? dt * 0.5 : dt
-      const p = nearest(m, party)!
+      const p = nearest(m, living) ?? party[0]
       if (m.type === '鹿') {
-        if (dist(p, m) < 140) move(m, pos(2 * m.x - p.x, 2 * m.y - p.y), dt * 95)
+        if (alive(p) && dist(p, m) < 140) move(m, pos(2 * m.x - p.x, 2 * m.y - p.y), dt * 95)
         continue
       }
       if (m.den !== undefined) {
@@ -123,7 +124,7 @@ export function unitSystems(
           }
           continue
         }
-        if (dist(p, m) > 410 && distance < 15 && m.hp < m.max)
+        if ((!alive(p) || dist(p, m) > 410) && distance < 15 && m.hp < m.max)
           m.hp = Math.min(m.max, m.hp + dt * m.max * 0.1)
       }
       if (wildBoss(m.type)) {
@@ -138,7 +139,11 @@ export function unitSystems(
       const boss = m.type === '王'
       if (boss && skills.quake(m, dt, time, p)) continue
       let t =
-        dist(m, p) < awareness(m, time, ranged ? 340 : m.raid ? 160 : 260) ? p : m.raid ? base : null
+        alive(p) && dist(m, p) < awareness(m, time, ranged ? 340 : m.raid ? 160 : 260)
+          ? p
+          : m.raid
+            ? base
+            : null
       if (ranged && t === p && dist(m, p) <= 310) {
         m.facing = Math.atan2(p.x - m.x, p.y - m.y)
         if (m.cd <= 0) fireSpine(m, p)

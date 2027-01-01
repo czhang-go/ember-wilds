@@ -24,13 +24,14 @@ test('four players have independent inputs, equipment, clocks and one camp', () 
   assert.equal(g.read().time, 1 / 60)
   assert.equal(g.read().p, p)
   assert.equal(g.input.keys.d, undefined)
-  bag[2] = 100
+  party[3].bag[2] = 100
   const offer = g.recipes().find((o) => o.name === '购买武器')!
   command(g, 4, ['buy', offer.name, offer.cost])
   command(g, 4, ['buy', offer.name, offer.cost])
   assert.equal(party[3].gun, 2)
   assert.equal(p.gun, 1)
-  assert.equal(bag[2], 100 - offer.cost[2])
+  assert.equal(party[3].bag[2], 100 - offer.cost[2])
+  assert.equal(bag[2], 12)
   g.leave(2)
   assert.deepEqual(
     party.map((o) => o.seat),
@@ -43,12 +44,13 @@ test('four players have independent inputs, equipment, clocks and one camp', () 
   assert.equal(g.controls(4), undefined)
 })
 
-test('the host checks distance, cost and single use of shared items', () => {
+test('the host checks distance, cost and independent building costs', () => {
   const g = createGame()
   g.join(2, 'ranger')
   g.join(3, 'guard')
   const { builds, bag, party } = g.read()
-  bag[0] = 3
+  party[1].bag[0] = 3
+  party[2].bag[0] = 2
   command(g, 2, ['build', '墙', pos(600, 100)])
   command(g, 2, ['build', '塔', pos(-145, 112)])
   command(g, 2, ['build', '墙', { x: '0', y: NaN }])
@@ -60,11 +62,13 @@ test('the host checks distance, cost and single use of shared items', () => {
   assert.equal(g.read().tank, null)
   assert.equal(party[1].hero, 'ranger')
   assert.equal(party[1].cooldowns[0], 0)
-  assert.equal(bag[0], 3)
+  assert.equal(party[1].bag[0], 3)
   command(g, 2, ['build', '墙', pos(-145, 112)])
   command(g, 3, ['build', '墙', pos(140, 70)])
   assert.equal(builds.length, 1)
-  assert.equal(bag[0], 0)
+  assert.equal(party[1].bag[0], 0)
+  assert.equal(party[2].bag[0], 2)
+  assert.equal(bag[0], 12)
   assert.equal(g.read().placing, null)
 })
 
@@ -86,7 +90,9 @@ test('enemies attack guests, guests can hit back, camp loss ends the match', () 
   assert.equal(p.xp, 0)
   player.hp = 0
   g.update(0.01)
-  assert.equal(player.hp, player.max)
+  assert.equal(player.hp, 0)
+  assert.equal(player.bag[2], 0)
+  assert.equal(p.bag[2], 12)
   assert.equal(g.read().over, false)
   base.hp = 0
   g.update(0.01)
@@ -105,7 +111,8 @@ test('late join mirrors static resources, dead mobs, driver and local build prev
   const before = decode(frame())
   nodes[0].hp = 0
   host.read().looted.add('月湾遗迹')
-  bag.fill(100)
+  party[1].bag.fill(100)
+  assert.equal(bag[2], 12)
   command(host, 2, ['buy', '制造坦克', host.recipes().find((o) => o.name === '制造坦克')!.cost])
   command(host, 2, ['key', 'f'])
   assert.equal(host.read().driver, party[1])
@@ -151,7 +158,8 @@ test('two gatherers finish one tree once and bots stay with their maker', () => 
   for (let i = 0; i < 130; i++) g.update(0.01)
   assert.equal(tree.hp, 0)
   assert.equal(bag[0], 16)
-  bag.fill(100)
+  assert.equal(party[1].bag[0], 12)
+  party[1].bag.fill(100)
   const bot = g.recipes().find((r) => r.name === '战斗机器人')!
   command(g, 2, ['buy', bot.name, bot.cost])
   assert.equal(helpers[0].owner, 2)

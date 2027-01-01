@@ -196,6 +196,7 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
     }
   })
   function tap(e: PointerEvent) {
+    if (!alive(game.read().p)) return
     const { p, mobs, nodes, riding } = game.read()
     const point = pointer(e)
     // Prefer the visible body over the ground behind a tall model.
@@ -291,12 +292,13 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
       s.party.length > 1 ? (en ? 'Menu' : '菜单') : '暂停',
       s.party.length > 1 ? 'team' : 'pause',
     )
-    actions.hidden = utility.hidden = !!placing
+    stick.hidden = !alive(p)
+    actions.hidden = utility.hidden = !!placing || !alive(p)
     // On foot, leave the three easy-to-reach slots around Attack for spells.
     const parent = riding ? actions : root
     if (utility.parentElement !== parent) parent.append(utility)
     find('.placing').hidden = !placing
-    find('.belt').hidden = !!placing
+    find('.belt').hidden = !!placing || !alive(p)
     ;(find('.confirm') as HTMLButtonElement).disabled = !plan?.valid
     find('.board').hidden = !tank || (!riding && dist(p, tank) > 95)
     setAction('[data-action=b]', tank && atGarage(p) ? '机械库' : '工坊', 'hammer')

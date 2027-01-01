@@ -297,6 +297,10 @@ export class World {
     }
     for (const actor of party) {
       const rig = (this.rangers[actor.seat] ??= new RangerView(this.scene))
+      if (actor.hp <= 0) {
+        rig.hide()
+        continue
+      }
       rig.render(actor, t, dt, actor === driver)
       this.debris(actor)
     }

@@ -379,7 +379,7 @@ export function abilities(
       f.pulse += kind === 'quake' ? 1 : kind === 'spin' ? 0.4 : kind === 'wheel' ? 0.3 : 0.5
       if (f.healing) {
         for (const o of [...party, ...helpers]) {
-          if (dist(o, f) > r) continue
+          if ((o.type === '游侠' && !alive(o)) || dist(o, f) > r) continue
           o.hp = Math.min(o.max, o.hp + f.healing)
           o.reviveAt = undefined
         }

@@ -5,11 +5,12 @@ import { command, encoder, guestController } from '../src/party'
 import { loadTrial } from '../src/scenario'
 import { forge, forged, weaponHit } from '../src/weapons'
 
-test('forge bills shared materials once and keeps gear personal even after a hero swap', () => {
+test('forge bills personal materials once and keeps gear personal even after a hero swap', () => {
   const host = createGame(),
     local = createGame()
   host.join(2, 'ranger')
-  const { bag, p, party } = host.read()
+  const { p, party } = host.read()
+  const bag = party[1].bag
   bag.fill(150)
   const guest = guestController(local, 2, (c) => command(host, 2, c))
   const snapshot = encoder(host)
@@ -30,6 +31,7 @@ test('forge bills shared materials once and keeps gear personal even after a her
     assert.ok(client.read().p.arsenal.includes(id))
   }
   assert.deepEqual(p.arsenal, [])
+  assert.deepEqual(p.bag, [12, 8, 12, 1, 0])
   client.equip('axe')
   client.equip('triple')
   client.press('r')

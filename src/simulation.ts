@@ -68,6 +68,7 @@ import {
   vehicles,
 } from './mechs'
 export { forms, weaponDelay }
+export const RESPAWN_SECONDS = 60
 export const DAY_SECONDS = 120
 const RAID_TIMES = [3, 11, 21, 30].map((day) => (day - 1) * DAY_SECONDS)
 export const BOSS_TIME = RAID_TIMES[3]
@@ -95,7 +96,7 @@ export function createGame(rollLoot: () => number = Math.random) {
   const respawns: number[] = []
   const drops: Drop[] = []
   let rand = randomStream(57)
-  let p: Player, base: Entity & Health, bag: number[], tank: Tank | null, pet: Helper | null
+  let p: Player, base: Entity & Health, tank: Tank | null, pet: Helper | null
   let driver: Player | null,
     egg: boolean,
     won: boolean,
@@ -168,6 +169,7 @@ export function createGame(rollLoot: () => number = Math.random) {
   function makePlayer(hero: Hero, seat: number) {
     const p: Player = {
       seat,
+      bag: [12, 8, 12, 1, 0],
       arsenal: [],
       meleeWeapon: 'blade',
       rangedWeapon: 'shot',
@@ -279,7 +281,6 @@ export function createGame(rollLoot: () => number = Math.random) {
     party.push(p)
     spells = abilities(p, mobs, helpers, cover, hit, say, party)
     base = { type: '营火', x: 0, y: 0, hp: 400, max: 400 }
-    bag = [12, 8, 12, 1, 0]
     world.add(p)
     world.add(base)
     world.add(workshop)
@@ -289,7 +290,11 @@ export function createGame(rollLoot: () => number = Math.random) {
       p,
       base,
       {
-        harvest,
+        harvest: (node, worker) => {
+          const owner = worker.owner
+          if (owner && owner !== 1) asGuest(owner, () => harvest(node, worker))
+          else harvest(node, worker)
+        },
         hit: (m, n, source, owner) => {
           if (owner && owner !== 1) asGuest(owner, () => hit(m, n, source))
           else hit(m, n, source)
@@ -391,7 +396,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       hero.xp -= xpRequired(hero.lv)
       hero.lv++
       hero.max += growth.hp
-      hero.hp = hero.max
+      if (alive(hero)) hero.hp = hero.max
     }
     return level !== hero.lv
   }
@@ -416,10 +421,10 @@ export function createGame(rollLoot: () => number = Math.random) {
         : guardReward
       : { gold: m.type === '王' ? 60 : 6, xp: 25 }
     if (m.type === '鹿') {
-      bag[3] += 2
+      p.bag[3] += 2
       say('狩猎成功　鲜肉 +2')
     } else {
-      bag[2] += reward.gold
+      p.bag[2] += reward.gold
       kills++
     }
     const levelUp = grant(p, m.type === '鹿' ? 10 : reward.xp)
@@ -460,7 +465,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     }
     const crystals = m.type === '岩炉巨像' ? 2 : m.type === '赤鬃犀' ? 1 : 0
     if (crystals) {
-      bag[crystalSlot] += crystals
+      p.bag[crystalSlot] += crystals
       say(
         m.type + ' · 星晶 +' + crystals + '　金币 +6' + (levelUp ? '　Lv.' + p.lv : ''),
         english(m.type) +
@@ -479,10 +484,10 @@ export function createGame(rollLoot: () => number = Math.random) {
   function harvest(o: Resource, a: Entity) {
     if (a !== p) a.action = { x: o.x, y: o.y, at: time, wood: o.type === '木' }
     if (--o.hp === 0) {
-      bag[o.type === '木' ? 0 : 1] += 4
+      p.bag[o.type === '木' ? 0 : 1] += 4
       o.regrow = o.crystal ? 3 * DAY_SECONDS : 65
       if (o.crystal) {
-        bag[crystalSlot]++
+        p.bag[crystalSlot]++
         say('星晶 +1　矿石 +4')
       } else if (a === p)
         say((o.type === '木' ? '木材' : '矿石') + ' +4', o.type === '木' ? '+4 wood' : '+4 ore')
@@ -691,6 +696,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     }
   }
   function damage(t: Entity & Health, n: number, ranged = false) {
+    if (!alive(t)) return
     if (t === driver && tank) {
       if (!ranged && (tank.lift ?? 0) > 0.5) return
       const dealt = Math.ceil(n * 0.65)
@@ -813,7 +819,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       drops.splice(i, 1)
       const { item, amount } = drop
       if (item === 'gem' || item === 'ore') {
-        bag[item === 'gem' ? crystalSlot : 1] += amount
+        p.bag[item === 'gem' ? crystalSlot : 1] += amount
         say(
           (item === 'gem' ? '星晶' : '矿石') + ' +' + amount,
           '+' + amount + (item === 'ore' ? ' ore' : amount === 1 ? ' gem' : ' gems'),
@@ -821,7 +827,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       } else {
         const { name, buff } = relics[item]
         if (p.relics.includes(item)) {
-          bag[crystalSlot]++
+          p.bag[crystalSlot]++
           say(name + ' 重复 · 星晶 +1', english(name) + ' · Extra item → +1 gem')
         } else {
           p.relics.push(item)
@@ -880,7 +886,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       if (airborne || looted.has(site.name) || Math.abs(p.x - site.x) > 110 || dist(p, chest(site)) > 56)
         continue
       const reward = supplies[site.kind]
-      bag[reward.item] += reward.amount
+      p.bag[reward.item] += reward.amount
       looted.add(site.name)
       say(
         site.name + ' · ' + reward.label + ' +' + reward.amount,
@@ -936,49 +942,75 @@ export function createGame(rollLoot: () => number = Math.random) {
       p.cd = weaponDelay[machine.mode]
     }
   }
+  function down(actor: Player) {
+    if (actor.reviveAt !== undefined) return
+    actor.reviveAt = time + RESPAWN_SECONDS
+    actor.hp = 0
+    actor.goldLost = actor.bag[2]
+    actor.bag[2] = 0
+    if (driver === actor) {
+      if (tank && (tank.crossing || tank.lift || tank.flying || water(tank.x, tank.y))) park(tank)
+      driver = null
+    }
+    Object.assign(actor, pos(base.x, base.y))
+    actor.vx = actor.vy = actor.queue = actor.walk = actor.aim = 0
+    actor.clicked = false
+    actor.swing = actor.work = actor.targeting = actor.chips = null
+    actor.fields = []
+    actor.fireballs = []
+    actor.bolts = []
+    const seat = guests.get(actor.seat)
+    if (seat) seat.placing = null
+    else placing = null
+    const controls = seat?.input ?? input
+    controls.keys = {}
+    controls.held = false
+    controls.stick = controls.harvest = undefined
+  }
   function cleanupSystem() {
-    if (guests.size && alive(base))
+    if (alive(base))
       for (const actor of party) {
         if (alive(actor)) continue
-        Object.assign(actor, spawnPoint(actor.seat % 2 ? 85 : -85, 55, 14))
+        down(actor)
+        if (time + 1e-8 < actor.reviveAt!) continue
+        Object.assign(actor, spawnPoint(actor.seat % 2 ? 85 : -85, actor.seat <= 2 ? 55 : -65, 14))
         actor.hp = actor.max
-        actor.vx = actor.vy = actor.queue = 0
-        actor.swing = actor.work = actor.targeting = null
-        actor.fields = []
-        const keys = guests.get(actor.seat)?.input ?? input
-        keys.harvest = undefined
+        actor.reviveAt = undefined
+        actor.goldLost = undefined
         say('P' + actor.seat + ' 在营地复活', 'P' + actor.seat + ' is back at camp')
       }
     for (const o of ecs.mortal)
       if (!alive(o) && !o.companion && o !== base && o.type !== '游侠') world.remove(o)
-    over = !alive(p) || !alive(base)
+    over = !alive(base)
   }
   // A simulation step consumes seconds, including the speed multiplier applied by the host.
   function update(dt: number) {
     if (over) return
+    for (const actor of party) if (!alive(actor) && actor.reviveAt === undefined) down(actor)
     environmentSystem(dt)
     spells.update(dt, time)
-    playerSystem(dt)
+    if (alive(p)) playerSystem(dt)
     for (const id of guests.keys())
       asGuest(id, () => {
         ttl -= dt
         spells.update(dt, time)
-        playerSystem(dt)
+        if (alive(p)) playerSystem(dt)
       })
     runUnits(dt, time)
     advanceSpines(dt)
     cleanupSystem()
   }
-  const affordable = (cost: number[]) => cost.every((v, i) => bag[i] >= v)
+  const affordable = (cost: number[]) => cost.every((v, i) => p.bag[i] >= v)
   function pay(cost: number[]) {
     if (!affordable(cost)) {
-      say('还缺 ' + shortfall(cost, bag), 'Need ' + shortfall(cost, bag, true))
+      say('还缺 ' + shortfall(cost, p.bag), 'Need ' + shortfall(cost, p.bag, true))
       return false
     }
-    cost.forEach((v, i) => (bag[i] -= v))
+    cost.forEach((v, i) => (p.bag[i] -= v))
     return true
   }
   function plan(type: Structure) {
+    if (!alive(p)) return
     p.targeting = null
     placing = placing === type ? null : type
     say(placing ? '点击附近空地建造 · 右键取消' : '取消建造')
@@ -1018,6 +1050,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     return { ...o, type: placing, valid: enough && valid(o), affordable: enough }
   }
   function place(at: Point) {
+    if (!alive(p)) return
     const o = preview(at)
     if (!placing || !o) return
     if (!valid(o)) return say('请选择附近空地')
@@ -1113,8 +1146,8 @@ export function createGame(rollLoot: () => number = Math.random) {
   }
   function eat() {
     if (p.hp >= p.max) return say('生命已满')
-    if (!bag[3]) return say('狩猎鹿可获得肉')
-    bag[3]--
+    if (!p.bag[3]) return say('狩猎鹿可获得肉')
+    p.bag[3]--
     p.hp = Math.min(p.hp + 45, p.max)
     say('恢复生命')
   }
@@ -1144,6 +1177,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     return unit
   }
   function hatch() {
+    if (!alive(p)) return
     if (!egg) return
     const species: Species[] = ['焰尾狐', '青羽灵', '紫角兽']
     pet = companion(species[Math.floor(Math.random() * 3)])
@@ -1273,7 +1307,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     }
 
     recipe('出售物资', price(16, 12), '换取 6 金币', () => {
-      bag[2] += 6
+      p.bag[2] += 6
     })
     return list
   }
@@ -1287,7 +1321,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       disabled,
       buy() {
         // An upgrade bought via one path also changes the price on the other path.
-        if (p !== owner || (forms.includes(name) && tank?.mode !== installed)) return false
+        if (!alive(p) || p !== owner || (forms.includes(name) && tank?.mode !== installed)) return false
         const current = offers().find((r) => r.name === name)
         if (!current || current.disabled || current.cost.some((v, i) => v !== cost[i])) return false
         if (!pay(current.cost)) return false
@@ -1297,7 +1331,12 @@ export function createGame(rollLoot: () => number = Math.random) {
     }))
   }
   function equip(id: Weapon) {
-    if (over || driver === p || (id !== 'blade' && id !== 'shot' && !p.arsenal.includes(id)))
+    if (
+      over ||
+      !alive(p) ||
+      driver === p ||
+      (id !== 'blade' && id !== 'shot' && !p.arsenal.includes(id))
+    )
       return false
     if (id === 'shot' || id === 'triple') {
       p.bow = true
@@ -1325,6 +1364,7 @@ export function createGame(rollLoot: () => number = Math.random) {
   function canChooseHero() {
     return !(
       over ||
+      !alive(p) ||
       driver === p ||
       dist(p, base) > 165 ||
       p.fields.length ||
@@ -1336,6 +1376,7 @@ export function createGame(rollLoot: () => number = Math.random) {
   function cast(slot: number, at?: Point) {
     if (
       over ||
+      !alive(p) ||
       driver === p ||
       !Number.isInteger(slot) ||
       slot < 0 ||
@@ -1352,6 +1393,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     return spells.cast(slot, time, at)
   }
   function press(k: string) {
+    if (!alive(p)) return
     const slot = skillKeys.indexOf(k)
     if (slot >= 0) {
       cast(slot)
@@ -1381,6 +1423,7 @@ export function createGame(rollLoot: () => number = Math.random) {
   }
   // Touch jobs stop after one resource, even if another tree is within reach.
   function collect(target?: Resource) {
+    if (!alive(p)) return
     if (driver === p || placing) return
     p.targeting = null
     if (input.harvest && (!target || target === input.harvest)) {
@@ -1402,6 +1445,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     input.harvest = node
   }
   function click(at: Point) {
+    if (!alive(p)) return
     if (p.targeting !== null) {
       cast(p.targeting, at)
       return
@@ -1419,7 +1463,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       p,
       base,
       workshop,
-      bag,
+      bag: p.bag,
       nodes,
       respawns,
       drops,
@@ -1465,7 +1509,6 @@ export function createGame(rollLoot: () => number = Math.random) {
     mirror(state: {
       p: Player
       base: Entity & Health
-      bag: number[]
       builds: typeof builds
       helpers: typeof helpers
       tank: Tank | null
@@ -1473,7 +1516,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       driver: Player | null
       time: number
     }) {
-      ;({ p, base, bag, builds, helpers, tank, driver, time } = state)
+      ;({ p, base, builds, helpers, tank, driver, time } = state)
       looted.clear()
       for (const name of state.looted) looted.add(name)
     },
@@ -1503,6 +1546,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       placing = null
     },
     togglePet: () => {
+      if (!alive(p)) return
       if (pet) {
         pet.follow = !pet.follow
         if (pet.follow) pet.owner = p.seat

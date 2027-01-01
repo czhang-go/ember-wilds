@@ -246,13 +246,8 @@ function menu(page = 'craft', selected?: Hero) {
     title(
       '守卫失败',
       en
-        ? `${tr(!alive(p) ? '冒险者倒下了' : '营火已熄灭')} · Day ${day()} · Enemies you beat ${kills}`
-        : (!alive(p) ? '冒险者倒下了' : '营火已熄灭') +
-            ' · 第 ' +
-            day() +
-            ' 天 · 击败 ' +
-            kills +
-            ' 只敌人',
+        ? `${tr('营火已熄灭')} · Day ${day()} · Enemies you beat ${kills}`
+        : '营火已熄灭' + ' · 第 ' + day() + ' 天 · 击败 ' + kills + ' 只敌人',
     )
     btn('重新开始', '返回第 1 天', () => {
       room.close()
@@ -353,8 +348,8 @@ function menu(page = 'craft', selected?: Hero) {
     el('info').insertAdjacentHTML(
       'beforeend',
       en
-        ? '<p>Tap a beast mark on the map to find a pack. Clear it to start the timer. Go at least 15 m away so it can come back. Friends within 42 m of the fight get XP too. Gold and supplies go in the team bag. Gear goes to the first player to pick it up.</p>'
-        : '<p>点地图兽头追踪野怪。清空一处后开始计时，所有人退到营地中心 15 米外才会刷新。击杀者与野怪周围 42 米内的队友均得经验，金币和材料共享，装备归拾取者。</p>',
+        ? '<p>Tap a beast mark on the map to find a pack. Clear it to start the timer. Go at least 15 m away so it can come back. Friends within 42 m of the fight get XP too. Each player has a bag. If you fall, you lose all your gold and return to camp after 60 seconds. Gear goes to the first player to pick it up.</p>'
+        : '<p>点地图兽头追踪野怪。清空一处后开始计时，所有人退到营地中心 15 米外才会刷新。击杀者与野怪周围 42 米内的队友均得经验，金币和材料各自持有，装备归拾取者。阵亡损失个人全部金币，60 秒后在营地复活。</p>',
     )
     btn('继续探索', mobile ? '关闭菜单' : 'Esc 返回', () => dlg.close())
     el('info').insertAdjacentHTML(
@@ -555,7 +550,7 @@ function englishHelp(phone: boolean) {
 }
 
 function act(k: string) {
-  if (dlg.open) return
+  if (dlg.open || (!alive(game.read().p) && !['m', 'h', 'escape', 'p'].includes(k))) return
   if (k === 'p') {
     meter.toggle()
     return
@@ -646,6 +641,7 @@ canvas.oncontextmenu = (e) => e.preventDefault()
 if (!touch) {
   canvas.onpointermove = pointer
   canvas.onpointerdown = (e) => {
+    if (!alive(game.read().p)) return
     pointer(e)
     if (e.button === 2) {
       game.cancel()
@@ -676,6 +672,7 @@ function paint(state = game.read()) {
   syncSkills(state)
   return info
 }
+let downed = false
 let prev = performance.now()
 function frame(now: number) {
   const elapsed = now - prev,
@@ -693,6 +690,13 @@ function frame(now: number) {
     }
     const rendered = performance.now()
     const state = game.read()
+    if (downed !== !alive(state.p)) {
+      downed = !alive(state.p)
+      touch?.reset()
+      input.keys = {}
+      input.held = false
+      if (downed && dlg.open && !['help', 'map', 'lobby'].includes(dlg.dataset.page ?? '')) dlg.close()
+    }
     void room.tick(now)
     if (!dlg.open) {
       const info = paint(room.present(state, performance.now()))

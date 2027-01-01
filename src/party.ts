@@ -39,7 +39,13 @@ export function movement(input: Controls): Command {
 }
 export function command(game: Game, id: number, data: unknown) {
   const input = game.controls(id)
-  if (!input || !Array.isArray(data) || game.read().over) return
+  if (
+    !input ||
+    !Array.isArray(data) ||
+    game.read().over ||
+    !game.read().party.some((o) => o.seat === id && o.hp > 0)
+  )
+    return
   const [op, a, b, c, d] = data
   if (op === 'input') {
     if (typeof a !== 'string' || (b !== null && !point(b)) || !point(d)) return
@@ -140,6 +146,7 @@ export function encoder(game: Game) {
       {
         ...s,
         p: undefined,
+        bag: undefined,
         keys: undefined,
         placing: null,
         driver: s.driver?.seat,
@@ -183,10 +190,7 @@ export function decoder(nodes: Resource[], id: number) {
       !Array.isArray(s.respawns) ||
       !Array.isArray(s.party) ||
       !s.party.length ||
-      s.party.length > 4 ||
-      !Array.isArray(s.bag) ||
-      s.bag.length !== 5 ||
-      !s.bag.every(Number.isSafeInteger)
+      s.party.length > 4
     )
       throw Error('Map mismatch')
     const next = new Map<number, Mob>()
@@ -205,6 +209,9 @@ export function decoder(nodes: Resource[], id: number) {
     nodes.forEach((n, i) => (n.hp = Number(s.nodes[i])))
     for (const [i, actor] of s.party.entries()) {
       if (
+        !Array.isArray(actor.bag) ||
+        actor.bag.length !== 5 ||
+        !actor.bag.every(Number.isSafeInteger) ||
         !roster.includes(actor.hero) ||
         !Array.isArray(actor.relics) ||
         !Array.isArray(actor.arsenal) ||
@@ -218,6 +225,7 @@ export function decoder(nodes: Resource[], id: number) {
       if (actor.work) actor.work.target = nodes[actor.work.node]
       if (actor.seat === id) {
         s.p = actor
+        s.bag = actor.bag
         const { notice, noticeEn, ttl, harvest, ack } = s.messages[i]
         Object.assign(s, { notice, noticeEn, ttl, harvest, ack })
       }
@@ -241,10 +249,12 @@ export function guestController(local: Game, id: number, send: (cmd: Command) =>
   let state: Snapshot
   function receive(text: string) {
     const frame = decode(text)
-    if (state && frame.p.hero === state.p.hero && !frame.riding) frame.p.targeting = state.p.targeting
+    if (state && frame.p.hp > 0 && state.p.hp > 0 && frame.p.hero === state.p.hero && !frame.riding)
+      frame.p.targeting = state.p.targeting
     frame.keys = input.keys
     input.harvest = frame.nodes[frame.harvest]
     local.mirror(frame)
+    if (frame.p.hp <= 0) local.cancel()
     motion.receive(frame, performance.now(), frame.ack)
     state = frame
   }

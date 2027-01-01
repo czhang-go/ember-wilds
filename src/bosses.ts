@@ -158,7 +158,7 @@ export function bossAI(
       return
     }
     const spec = bosses[type],
-      d = dist(m, p)
+      d = alive(p) ? dist(m, p) : Infinity
     m.recovery = (m.recovery ?? 0.65) - dt
     const step = spec.speed * dt * ((m.chillUntil ?? 0) > time ? 0.5 : 1)
     const target =

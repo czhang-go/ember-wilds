@@ -113,7 +113,8 @@ test('boss material and experience are settled once for a group and mirrored for
   assert.equal(g.read().kills, 3)
   assert.ok(respawns[6] >= ranks[2].seconds)
   assert.equal(drops.length, 1)
-  assert.equal(bag[2], 46)
+  assert.equal(party[1].bag[2], 46)
+  assert.equal(bag[2], 12)
   assert.deepEqual(
     party.map((a) => a.xp),
     [65, 65, 0],
@@ -125,7 +126,8 @@ test('boss material and experience are settled once for a group and mirrored for
   assert.ok(first.respawns[6] > 240)
   step(g, 1)
   assert.equal(drops.length, 0)
-  assert.equal(decode(snapshot()).bag[4], 2)
+  assert.equal(decode(snapshot()).bag[4], 0)
+  assert.equal(bag[4], 2)
 })
 test('unclaimed loot expires, camp spawns cannot be built over', () => {
   const g = arena(4, 0.9),

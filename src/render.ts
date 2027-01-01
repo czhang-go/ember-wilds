@@ -20,7 +20,7 @@ import { paintRelief } from './relief'
 import { World } from './world'
 import { tau, clamp, dist, nearest, alive, pos, randomStream } from './math'
 import { altitude, atGarage, formName, melee, shiftTime, shifting } from './mechs'
-import { weaponDelay, towerRange, DAY_SECONDS, type Snapshot } from './simulation'
+import { weaponDelay, towerRange, DAY_SECONDS, RESPAWN_SECONDS, type Snapshot } from './simulation'
 import type { Point, Player, Preview } from './ecs'
 
 export const canvas = document.querySelector('canvas')!
@@ -604,6 +604,7 @@ export function draw(
   drawWarnings(state, active)
   magic(c, state, screen, zoom, Y, aim?.point ?? (p.targeting === null ? p : skillPoint(state)), aim)
   for (const actor of state.party) {
+    if (!alive(actor)) continue
     if (actor !== p) {
       const a = screen(actor)
       const x = Math.max(33, Math.min(W - 33, a.x)),
@@ -801,7 +802,30 @@ export function draw(
     panel(cursor.x - w / 2, cursor.y + 25 * zoom, w, 25, 7)
     label(hint, cursor.x, cursor.y + 25 * zoom + 12, 13, color)
   }
-  if (mobile) phoneHUD(state, speed, active, aim)
+  if (p.reviveAt !== undefined && !state.over) {
+    buttons = []
+    const left = Math.max(0, p.reviveAt - time)
+    const w = Math.min(320, W - 36),
+      x = W / 2,
+      y = H * 0.68
+    panel(x - w / 2, y - 54, w, 108, 16, gold)
+    label(
+      en ? 'You fell · Lost ' + p.goldLost + ' gold' : '阵亡 · 损失 ' + p.goldLost + ' 金币',
+      x,
+      y - 33,
+      15,
+      '#ffad92',
+    )
+    label(
+      en ? 'Back at camp in ' + Math.ceil(left) + 's' : Math.ceil(left) + ' 秒后在营地复活',
+      x,
+      y - 7,
+      20,
+      gold,
+    )
+    bar(x - w / 2 + 22, y + 11, w - 44, 6, 1 - left / RESPAWN_SECONDS, mint)
+    label((en ? 'Campfire ' : '营火 ') + base.hp + ' / ' + base.max, x, y + 34, 14, cream)
+  } else if (mobile) phoneHUD(state, speed, active, aim)
   else hud(state, speed, active)
   return info
 }

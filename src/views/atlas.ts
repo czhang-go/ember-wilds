@@ -139,7 +139,7 @@ export function drawAtlas(
   disc(X(0), Y(0), 7, '#ff7843')
   for (const m of state.mobs) if (m.raid) disc(X(m.x), Y(m.y), 8, '#ff5f50')
   for (const actor of state.party)
-    if (actor !== state.p) {
+    if (actor !== state.p && actor.hp > 0) {
       disc(X(actor.x), Y(actor.y), 9, '#75f4fb')
       text(actor.x, actor.y - 95, 'P' + actor.seat, '#75f4fb', 18)
     }

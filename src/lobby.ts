@@ -54,8 +54,8 @@ export function lobby(
   el(
     'small',
     t(
-      '共享背包和营火，各自升级。倒下后回营复活。联机时菜单不会暂停，房主请保持网页在前台。',
-      'Share a bag and a fire. Level up on your own. Come back at camp if you fall. Menus won’t pause play. Keep the host tab open and on screen.',
+      '共守营火，各自拥有背包。阵亡失去个人全部金币，60 秒后回营复活。联机时菜单不会暂停，房主请保持网页在前台。',
+      'Guard one fire. Each player has a bag. If you fall, you lose all your gold and return to camp in 60 seconds. Menus won’t pause play. Keep the host tab open and on screen.',
     ),
     info,
   )

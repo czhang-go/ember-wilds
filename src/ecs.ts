@@ -83,6 +83,8 @@ export type Tank = With<Entity, 'mode' | 'hp' | 'max'> & {
 export type Building = With<Entity, 'building' | 'hp' | 'max'>
 export type Player = Entity &
   Health & {
+    bag: number[]
+    goldLost?: number
     arsenal: Forged[]
     meleeWeapon: 'blade' | 'spear' | 'axe'
     rangedWeapon: 'shot' | 'triple'

@@ -47,7 +47,8 @@ export function guestMotion(game: Game) {
     for (const p of s.party) if (p !== s.p) next.set(p.seat, pose(actors.get(p.seat), p))
     actors = next
     const tank = s.riding && s.tank
-    const locked = tank && (tank.crossing || changingAltitude(tank) || shifting(tank, s.time))
+    const locked =
+      s.p.hp <= 0 || (tank && (tank.crossing || changingAltitude(tank) || shifting(tank, s.time)))
     if (reset || locked || !pilot || pilot.hero !== s.p.hero || dist(pilot, s.p) > 95) {
       history.length = 0
       last = now

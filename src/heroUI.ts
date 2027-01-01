@@ -143,7 +143,7 @@ export function skillBar(act: (k: string) => void) {
     weapon = 0,
     wasEnglish = en
   return ({ p, riding, placing }: Snapshot) => {
-    bar.hidden = !!placing || riding
+    bar.hidden = !!placing || riding || p.hp <= 0
     if (hero !== p.hero || level !== p.lv || weapon !== p.gun || wasEnglish !== en) {
       level = p.lv
       weapon = p.gun
