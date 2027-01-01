@@ -356,7 +356,7 @@
   }
 }
 
-dialog[data-page='craft'] .inventory {
+dialog:is([data-page='craft'], [data-page='garage']) .inventory {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
@@ -397,4 +397,40 @@ dialog[data-page='craft'] #items button:disabled small {
 }
 dialog[data-page='craft'] button:not(:disabled) .price {
   color: #ffda83;
+}
+
+dialog[data-page='garage'] #items [aria-pressed] {
+  border-top: 3px solid var(--paint);
+  background: radial-gradient(ellipse at 50% 35%, #345259, #152d32 80%);
+  font-weight: 700;
+  color: var(--paint);
+}
+dialog[data-page='garage'] #items [aria-pressed='true'] {
+  border-color: var(--paint);
+  opacity: 1;
+}
+dialog[data-page='garage'] #items [aria-pressed]:enabled:hover {
+  box-shadow: inset 0 0 0 1px var(--paint);
+}
+dialog[data-page='garage'] img {
+  display: block;
+  margin: 0 auto 6px;
+  max-width: 100%;
+  height: clamp(64px, 13vh, 116px);
+  object-fit: contain;
+  filter: drop-shadow(0 5px 4px #0007);
+}
+dialog[data-page='garage'] #info p {
+  margin: 9px 0;
+}
+dialog[data-page='garage'] #items small {
+  font-weight: 500;
+}
+@media (max-height: 480px) and (min-width: 660px) {
+  .mobile dialog[data-page='garage'] #items {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .mobile dialog[data-page='garage'] #items button:not([aria-pressed]) {
+    grid-column: span 2;
+  }
 }

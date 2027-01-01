@@ -3,6 +3,7 @@ import type { Building, Point, Preview } from '../ecs'
 import { height } from '../terrain'
 import { dist, tau } from '../math'
 import { hearthModel, towerModel, wallModel, workshopModel } from './architecture'
+import { garagePad } from '../mechs'
 import { Sculpt } from './sculpt'
 
 type Site = Point & { type: string }
@@ -173,7 +174,41 @@ export class CampView {
     this.shop.add(this.smoke)
     this.hearth.add(this.flame.mesh, this.sparks, this.light)
     this.light.position.y = 44
-    scene.add(this.shop, this.hearth)
+    const deck = new Sculpt()
+      .profile(
+        0x27373d,
+        [
+          [-1, 63, 63],
+          [1, 61, 61],
+        ],
+        8,
+      )
+      .profile(
+        0x7a8786,
+        [
+          [1, 57, 57],
+          [1.4, 56, 56],
+        ],
+        8,
+      )
+      .profile(
+        0x485960,
+        [
+          [1.4, 52, 52],
+          [1.8, 50, 50],
+        ],
+        8,
+      )
+      .block(0xe5d6ab, 0, 2, 0, 28, 0.5, 6)
+    for (const k of [-1, 1]) {
+      deck.block(0xe5d6ab, k * 15, 2, 0, 6, 0.5, 42)
+      for (const j of [-1, 1])
+        deck.block(0x80efde, k * 40, 2, j * 40, 16, 1, 4, 0, (k * j * Math.PI) / 4)
+      for (let i = -2; i <= 2; i++) deck.block(0xf9b64b, k * 42, 2, i * 7, 9, 1, 4, 0, k * 0.46)
+    }
+    const pad = lit(deck.geometry())
+    pad.position.set(garagePad.x, level(garagePad), garagePad.y)
+    scene.add(this.shop, this.hearth, pad)
     this.towers = new Batch(scene, towerModel())
     this.walls = new Batch(scene, wallModel())
     this.previewTower = new Batch(scene, this.towers.model, true)

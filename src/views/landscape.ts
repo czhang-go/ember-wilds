@@ -1,3 +1,4 @@
+import { garagePad } from '../mechs'
 import { trail } from '../region'
 import * as T from 'three'
 import { landWidth, landDepth, cliff, height, river, bridges, shore, workshopSite } from '../terrain'
@@ -97,6 +98,7 @@ class Scatter {
     tilt = 0,
   ) {
     if ((x - workshopSite.x) ** 2 + (z - workshopSite.y) ** 2 < 87 ** 2) return
+    if ((x - garagePad.x) ** 2 + (z - garagePad.y) ** 2 < 68 ** 2) return
     const t = this.temp
     t.position.set(x, y, z)
     t.scale.set(w, h, d)

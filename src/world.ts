@@ -180,6 +180,7 @@ export class World {
     looted: ReadonlySet<string>,
     respawns: number[],
     drops: Drop[],
+    cameraLift = 0,
   ) {
     const dt = this.last < 0 ? 1 : t - this.last
     this.last = t
@@ -191,7 +192,7 @@ export class World {
     )
       r.setSize(innerWidth, innerHeight, false)
     Object.assign(cam, { left: -w / 2, right: w / 2, top: h / 2, bottom: -h / 2 })
-    const level = height(p.x, p.y)
+    const level = height(p.x, p.y) + cameraLift
     cam.position.set(p.x, level + 2200 * this.pitch, p.y + 2200 * Math.sqrt(1 - this.pitch ** 2))
     cam.lookAt(p.x, level, p.y)
     cam.updateProjectionMatrix()

@@ -135,9 +135,13 @@ test('lake blocks walking but allows amphibious vehicles', () => {
   run(g, 1)
   assert.equal(water(p.x, p.y), false)
   bag.fill(120)
+  const shore = { x: p.x, y: p.y }
+  Object.assign(p, { x: 123, y: -114 })
   buy(g, '制造坦克')
   buy(g, '两栖机甲')
   g.press('f')
+  Object.assign(p, shore)
+  Object.assign(g.read().tank!, shore)
   run(g, 1)
   assert.equal(water(p.x, p.y), true)
   g.press('f')

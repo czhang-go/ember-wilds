@@ -21,7 +21,8 @@ import {
   draw,
 } from './render'
 import { createGame, costs, forms } from './simulation'
-import { alive } from './math'
+import { atGarage, formName, shifting } from './mechs'
+import { alive, dist } from './math'
 import { monitor } from './performance'
 import { loadScenario, loadTrial } from './scenario'
 import { createRoom } from './room'
@@ -326,6 +327,12 @@ function menu(page = 'craft', selected?: Hero) {
         ? `<p>Bots and pets get back up after 12 seconds. Use Heal to help them sooner.</p><p>Battle bots fly within ${drone.radius / 10} m of you. They see enemies up to ${drone.sight / 10} m away and shoot within ${drone.range / 10} m. Blue numbers show bot hits. Gold shows your hits. Red shows enemy hits.</p><a href="?trial=patrol&lang=en" target="_blank" rel="noopener" style="color:#ffda83">Try the bots in a new tab ↗</a>`
         : `<p>机器人和宠物倒下后 12 秒归队，春泉可以提前救起它们。战斗机器人在你周围 ${drone.radius / 10} 米内巡逻，从机身向外侦察 ${drone.sight / 10} 米，靠近到 ${drone.range / 10} 米内开火。蓝色数字是机器人的伤害，金色是你的伤害，红色是敌人的伤害。<a href="?trial=patrol&lang=zh" target="_blank" rel="noopener" style="color:#ffda83">新标签页试战 ↗</a></p>`,
     )
+    el('info').insertAdjacentHTML(
+      'beforeend',
+      en
+        ? '<p>Build a tank. Get out at the garage north of the fire to pick a bot. Press R to change shape and G to fly or land. Fire straight ahead to break trees and rocks. <a style="color:#ffda83" target="_blank" rel="noopener" href="?trial=flight&lang=en">Try all four bots ↗</a></p>'
+        : '<p>造好坦克后到营火北侧的机械库下车换装。驾驶时按 R 变形，飞行机甲按 G 起降。向前攻击可打碎树石。<a style="color:#ffda83" target="_blank" rel="noopener" href="?trial=flight&lang=zh">试驾四种机甲 ↗</a></p>',
+    )
     btn('主角与技能', '查看技能 · 回营火换人', () => menu('heroes'))
     btn('荒野图鉴', '查看敌人伤害与应对方法', () => menu('book'))
     if (mobile)
@@ -352,6 +359,53 @@ function menu(page = 'craft', selected?: Hero) {
         active = true
         dlg.close()
       })
+    return
+  }
+  const garageItem = (name: string) => name === '召回机甲' || forms.includes(name)
+  if (page === 'garage' && tank && atGarage(p)) {
+    const { driver, time } = game.read()
+    const busy = driver || shifting(tank, time)
+    const tip = busy
+      ? en
+        ? 'Stop and get out first. A friend may be driving.'
+        : '请先停稳下车，队友驾驶时无法换装或召回。'
+      : en
+        ? 'Pick a bot to bring it back to the pad. Swap parts you own for free. Damage stays.'
+        : '选择机型会自动召回，已装配过的机型可免费切换，战损保留。'
+    title(
+      '机械库',
+      `<div class="inventory">${inventory}</div><p><b style="color:#ffda83">${tr(formName(tank))} · ${tank.hp}/${tank.max}</b>　${Math.round(dist(tank, p) / 10)} m</p><small>${tip}</small>`,
+    )
+    const choices = game.recipes().filter((o) => garageItem(o.name))
+    for (const item of choices.sort(
+      (a, b) => Number(a.name === '召回机甲') - Number(b.name === '召回机甲'),
+    )) {
+      const i = forms.indexOf(item.name)
+      const button = btn(
+        item.name,
+        (item.cost.some(Boolean) ? costLine(item.cost) : '') + item.desc,
+        () => {
+          const ok = item.buy()
+          if (room.guest) return dlg.close()
+          menu('garage')
+          el('msg').textContent = ok
+            ? (en ? 'Ready on the pad · ' : '已停放在平台 · ') + tr(formName(tank))
+            : en
+              ? 'Check your bot and items.'
+              : '请检查机甲状态和材料。'
+        },
+        item.disabled,
+      )
+      if (i > 0) {
+        const preview = document.createElement('img')
+        preview.src = new URL(`../art/garage/mech-${i}.png`, import.meta.url).href
+        preview.alt = ''
+        button.prepend(preview)
+        button.style.setProperty('--paint', ['', '#ff7852', '#64aeff', '#40d5b7', '#b3a0ff'][i])
+        button.setAttribute('aria-pressed', String(tank.mode === i))
+      }
+    }
+    btn('工坊', en ? 'Shop and repairs' : '购买、制造与维修', () => menu())
     return
   }
   title(
@@ -381,6 +435,20 @@ function menu(page = 'craft', selected?: Hero) {
     'beforeend',
     `<small><b>${en ? 'Wild gear' : '打野装备'}</b>　${slots.join('　')}<br>${en ? 'Walk up within 90 seconds to put gear on. An extra copy gives 1 gem.' : '90 秒内靠近拾取，自动装备。重复装备换成 1 星晶。'}</small>`,
   )
+  if (tank) {
+    btn(
+      '机械库',
+      atGarage(p)
+        ? en
+          ? 'Change bots or call one back'
+          : '改装、换装与召回'
+        : (en ? 'Go north of the fire · ' : '前往营火北侧 · ') +
+            Math.ceil(dist(p, game.read().workshop) / 10) +
+            ' m',
+      () => menu('garage'),
+      !atGarage(p),
+    )
+  }
   if (egg)
     btn('孵化神秘蛋', '随机获得一位伙伴', () => {
       game.hatch()
@@ -399,6 +467,7 @@ function menu(page = 'craft', selected?: Hero) {
       },
     )
   for (const item of game.recipes()) {
+    if (garageItem(item.name)) continue
     btn(
       item.name,
       costLine(item.cost) +
@@ -459,7 +528,10 @@ function act(k: string) {
   game.press(k)
   if (k === 'v') menu('heroes')
   if (k === 'm') menu('map')
-  if (k === 'b') menu()
+  if (k === 'b') {
+    const { tank, p } = game.read()
+    menu(tank && atGarage(p) ? 'garage' : 'craft')
+  }
   if (mobile && k === 'h') {
     menu('help')
     return
@@ -510,6 +582,7 @@ window.onkeydown = (e) => {
       '1',
       '2',
       'f',
+      'g',
       'q',
       'b',
     ].includes(k)

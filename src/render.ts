@@ -13,7 +13,8 @@ import { landWidth, landDepth, river, bridges, height, district } from './terrai
 import { paintRelief } from './relief'
 import { World } from './world'
 import { tau, clamp, dist, nearest, alive, pos, randomStream } from './math'
-import { forms, weaponDelay, towerRange, DAY_SECONDS, type Snapshot } from './simulation'
+import { altitude, atGarage, formName, melee, shiftTime, shifting } from './mechs'
+import { weaponDelay, towerRange, DAY_SECONDS, type Snapshot } from './simulation'
 import type { Point, Player, Preview } from './ecs'
 
 export const canvas = document.querySelector('canvas')!
@@ -55,7 +56,8 @@ function cameraScale() {
   if (mobile) return clamp(Math.min(W, H) / 740, 0.47, 0.77)
   return Math.max(W / 2950, H / 1580) * magnification
 }
-let zoom = cameraScale()
+let zoom = cameraScale(),
+  cameraLift = 0
 function changeZoom(factor: number) {
   magnification = clamp(magnification * factor, 0.94, 2.5)
   zoom = cameraScale()
@@ -72,12 +74,13 @@ const vertical = Math.sqrt(1 - Y * Y)
 export const project = (o: Point, p: Point, lift = 0) =>
   pos(
     W / 2 + (o.x - p.x) * zoom,
-    H / 2 + ((o.y - p.y) * Y - (height(o.x, o.y) + lift - height(p.x, p.y)) * vertical) * zoom,
+    H / 2 +
+      ((o.y - p.y) * Y - (height(o.x, o.y) + lift - height(p.x, p.y) - cameraLift) * vertical) * zoom,
   )
 // Walk the camera ray from the highest possible point to the visible floor.
 export function pick(p: Point, o: Point = mouse) {
   const x = p.x + (o.x - W / 2) / zoom
-  const y = p.y + ((o.y - H / 2) / zoom - height(p.x, p.y) * vertical) / Y
+  const y = p.y + ((o.y - H / 2) / zoom - (height(p.x, p.y) + cameraLift) * vertical) / Y
   for (let z = 106; z > 0; z -= 1) {
     const depth = y + (z * vertical) / Y
     if (height(x, depth) >= z) return pos(x, depth)
@@ -187,7 +190,7 @@ function machine(o: { mode: number }) {
     rect(-27, -37, 54, 27, '#567b75', 7, '#202f35')
     rect(-24, -38, 45, 9, '#9cb48e', 4)
     if (o.mode) {
-      rect(-19, -68, 38, 38, ['', '#974135', '#385d96', '#218987'][o.mode], 8)
+      rect(-19, -68, 38, 38, ['', '#974135', '#385d96', '#218987', '#7853c2'][o.mode], 8)
       for (let x of [-34, 19]) rect(x, -60, 15, 32, '#dba451', 5)
     }
     at(0, o.mode ? -55 : -36, 1, () => {
@@ -417,6 +420,7 @@ export function draw(
   tracked = -1,
 ) {
   const { p, base, nodes, mobs, builds, helpers, tank, riding, fx, time, placing } = state
+  cameraLift = riding && tank ? altitude(tank) * 0.62 : 0
   const screen = (o: Point) => project(o, p)
 
   c.clearRect(0, 0, W, H)
@@ -441,6 +445,7 @@ export function draw(
     state.looted,
     state.respawns,
     state.drops,
+    cameraLift,
   )
   // Keep the canopy opaque. Only indicate where the ranger is when leaves cross the camera ray.
   if (
@@ -678,9 +683,30 @@ export function draw(
     Math.abs(mouse.y - shop.y + 45 * zoom) < 95 * zoom &&
     overWorkshop()
   canvas.style.cursor = canOpen ? 'pointer' : ''
-  if (canOpen) {
+  if (canOpen || (tank && !tank.lift && !placing && dist(p, state.workshop) < 380)) {
     panel(shop.x - 53, shop.y - 117 * zoom - 29, 106, 27, 8)
-    label('工坊  ·  B', shop.x, shop.y - 117 * zoom - 16, 14, gold)
+    label(
+      tr('机械库') + (atGarage(p) && !mobile ? ' · B' : ''),
+      shop.x,
+      shop.y - 117 * zoom - 16,
+      14,
+      gold,
+    )
+  }
+  if (tank && riding) {
+    if (shifting(tank, time)) {
+      bar(W / 2 - 42, H / 2 + 20, 84, 6, (time - tank.shiftAt!) / shiftTime, '#6af9fc')
+    } else {
+      // Show where the next shot goes, including when there is no enemy to lock on to.
+      const dx = Math.cos(p.angle),
+        dy = Math.sin(p.angle)
+      const a = project(pos(p.x + dx * 112, p.y + dy * 112), p, altitude(tank))
+      at(a.x, a.y, 1, () => {
+        c.rotate(Math.atan2(dy * Y, dx))
+        poly('#12373d', 13, 0, -7, -9, -3, 0, -7, 9)
+        poly('#98ffff', 10, 0, -5, -6, -1, 0, -5, 6)
+      })
+    }
   }
   if (preview) {
     const centre = preview,
@@ -797,6 +823,36 @@ function icon(type: string, x: number, y: number, p: Player, riding: boolean, s 
       rect(-8, -18, 7, 16, '#496774')
     }
     if (type === '塔' || type === '墙') at(0, 16, type === '塔' ? 0.39 : 0.65, () => structure(type))
+    if (type === '飞')
+      poly(
+        '#a6fff6',
+        0,
+        -19,
+        6,
+        -4,
+        19,
+        8,
+        18,
+        12,
+        4,
+        7,
+        3,
+        14,
+        7,
+        19,
+        -7,
+        19,
+        -3,
+        14,
+        -4,
+        7,
+        -18,
+        12,
+        -19,
+        8,
+        -6,
+        -4,
+      )
     if (type === '车') at(-2, mode ? 16 : 11, mode ? 0.4 : 0.5, () => machine({ mode }))
   })
 }
@@ -876,7 +932,7 @@ function hud(state: Snapshot, speed: number, active: boolean) {
     const critical = tank.hp < tank.max * 0.35
     const accent = critical ? '#ff896d' : mint
     label(
-      tr(forms[tank.mode]) +
+      tr(formName(tank)) +
         (riding ? '' : state.driver ? ' · P' + state.driver.seat : en ? ' · Parked' : ' · 停放'),
       36,
       214,
@@ -888,7 +944,14 @@ function hud(state: Snapshot, speed: number, active: boolean) {
     bar(36, 232, 188, 9, tank.hp / tank.max, accent)
     if (riding) {
       const ready = clamp(1 - p.cd / weaponDelay[tank.mode], 0, 1)
-      label(['主炮', '双炮', '双刃', '脉冲炮'][tank.mode], 36, 261, 13, gold, 'left')
+      label(
+        ['主炮', '双炮', tank.vehicle ? '主炮' : '双刃', '脉冲炮', '光束炮'][tank.mode],
+        36,
+        261,
+        13,
+        gold,
+        'left',
+      )
       bar(92, 257, 132, 8, ready, gold)
     }
   }
@@ -940,11 +1003,13 @@ function hud(state: Snapshot, speed: number, active: boolean) {
   }
   let x = W / 2 - 306,
     y = H - 100
-  if (!riding) {
+  if (!riding || tank?.mode) {
     panel(x + 618, y + 14, 98, 56)
     button(x + 618, y + 14, 98, 56, 'r')
     label(
-      (en ? 'R · ' : 'R 换') + tr(p.bow ? swordName(p.hero) : heroes[p.hero].weapon),
+      riding
+        ? 'R · ' + tr('变形')
+        : (en ? 'R · ' : 'R 换') + tr(p.bow ? swordName(p.hero) : heroes[p.hero].weapon),
       x + 667,
       y + 42,
       en ? 13 : 15,
@@ -955,22 +1020,24 @@ function hud(state: Snapshot, speed: number, active: boolean) {
   ;[
     [
       '射',
-      riding ? (tank?.mode === 2 ? '横扫' : '开火') : p.bow ? heroes[p.hero].weapon : '挥剑',
+      riding ? (tank && melee(tank) ? '横扫' : '开火') : p.bow ? heroes[p.hero].weapon : '挥剑',
       '空格',
       ' ',
     ],
-    ['采', '采集', 'E', 'e'],
+    riding && tank?.mode === 4
+      ? ['飞', tank.flying ? '降落' : '起飞', 'G', 'g']
+      : ['采', '采集', 'E', 'e'],
     ['塔', '箭塔', '1', '1'],
     ['墙', '木墙', '2', '2'],
     ['肉', '吃肉', 'Q', 'q'],
     ['车', riding ? '下车' : '驾驶', 'F', 'f'],
-    ['工', '工坊', 'B', 'b'],
+    ['工', tank && atGarage(p) ? '机械库' : '工坊', 'B', 'b'],
   ].forEach(([v, t, key, k], i) => {
     let a = x + 9 + i * 85,
       hover = button(a, y + 7, 80, 70, k),
       on = hover || keys[k] || placing === v || (!placing && i === 0)
     rect(a, y + 7, 80, 70, on ? '#50563a' : '#233b3c', 9, on ? gold : '#435957')
-    icon(v, a + 32, y + 32, p, riding, 1, tank?.mode)
+    icon(v, a + 32, y + 32, p, riding, 1, tank?.vehicle && tank.mode === 2 ? 0 : tank?.mode)
     label(key, a + 73, y + (en && i === 0 ? 16 : 20), en && i === 0 ? 10 : 12, gold, 'right')
     label(t, a + 40, y + 62, en ? 13 : 14)
   })
@@ -991,9 +1058,13 @@ function hud(state: Snapshot, speed: number, active: boolean) {
         : !active && beastTrial
           ? '荒野试战　·　横移躲开冲锋，按 R 换弩打断治疗'
           : !active && riding
-            ? tank?.mode === 3
-              ? 'D 向右入水　·　空格攻击　·　靠岸后按 F 下车'
-              : 'WASD 驾驶　·　空格攻击　·　F 下车　·　滚轮缩放'
+            ? tank?.mode === 4
+              ? en
+                ? 'R · Change   G · Fly or land   Space · Fire   F · Get out'
+                : 'R 变形　·　G 起降　·　空格向前开火　·　F 下车换装'
+              : tank?.mode === 3
+                ? 'D 向右入水　·　空格攻击　·　靠岸后按 F 下车'
+                : 'WASD 驾驶　·　空格攻击　·　F 下车　·　滚轮缩放'
             : ttl > 0
               ? notice
               : placing
@@ -1009,7 +1080,7 @@ function hud(state: Snapshot, speed: number, active: boolean) {
                       (3 - near.hp) +
                       '/3'
                     : tank && dist(p, tank) < 95 && !riding
-                      ? (en ? 'F · Drive ' : '按 F 驾驶') + tr(forms[tank.mode])
+                      ? (en ? 'F · Drive ' : '按 F 驾驶') + tr(formName(tank))
                       : ''
   if (p.targeting !== null)
     tip =
@@ -1130,7 +1201,7 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean) {
   const metaY = y + (compact ? 91 : 56)
   if (tank) {
     panel(x, metaY, stats, riding ? 42 : 32, 9)
-    label(forms[tank.mode], x + 7, metaY + 11, slim && en ? 10 : 11, gold, 'left')
+    label(formName(tank), x + 7, metaY + 11, slim && en ? 10 : 11, gold, 'left')
     label(tank.hp + '/' + tank.max, x + stats - 7, metaY + 11, 11, cream, 'right')
     bar(
       x + 7,
@@ -1180,7 +1251,11 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean) {
                 (en ? '/3 · Move to stop' : '/3 · 移动停止')
               : !active
                 ? riding
-                  ? '左手驾驶 · 右手攻击'
+                  ? tank?.mode
+                    ? en
+                      ? 'Tap Change · Fire ahead'
+                      : '点变形切换形态 · 向前攻击'
+                    : '左手驾驶 · 右手攻击'
                   : '左手移动 · 长按攻击 · 点按采集'
                 : ttl > 0
                   ? note

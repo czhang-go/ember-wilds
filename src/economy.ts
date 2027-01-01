@@ -9,6 +9,7 @@ export const vehicleCosts = [
   price(32, 64, 54, 5), // artillery
   price(28, 52, 42, 4), // assault
   price(36, 56, 48, 4), // amphibious
+  price(42, 76, 68, 6), // flight
 ]
 
 export const maxWeaponLevel = 6

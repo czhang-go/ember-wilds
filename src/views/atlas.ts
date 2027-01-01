@@ -114,7 +114,7 @@ export function drawAtlas(
     text(site.x + dx, site.y + dy, site.name, color, 23)
     text(site.x, site.y + 45, state.looted.has(site.name) ? '✓' : '✦', color, 31)
   }
-  text(50, -192, '工坊', '#f7eac0', 20)
+  text(50, -192, '机械库', '#f7eac0', 20)
   text(0, 135, '营火', '#ffcd62')
   disc(X(0), Y(0), 11, '#732d17')
   disc(X(0), Y(0), 7, '#ff7843')

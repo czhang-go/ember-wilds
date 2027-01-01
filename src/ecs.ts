@@ -67,7 +67,13 @@ export type Mob = With<Entity, 'hp' | 'max' | 'cd' | 'home' | 'raid' | 'flash'>
 // A detached mob retains its final pose identity but no longer belongs to any ECS query.
 export type Fallen = { mob: Mob; age: number; duration: number }
 export type Helper = With<Entity, 'companion' | 'cd' | 'hp' | 'max'>
-export type Tank = With<Entity, 'mode' | 'hp' | 'max'>
+export type Tank = With<Entity, 'mode' | 'hp' | 'max'> & {
+  vehicle?: boolean
+  shiftAt?: number
+  flying?: boolean
+  lift?: number
+  unlocked?: number[]
+}
 export type Building = With<Entity, 'building' | 'hp' | 'max'>
 export type Player = Entity &
   Health & {

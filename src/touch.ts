@@ -1,4 +1,5 @@
 import { en, tr } from './i18n'
+import { atGarage, melee } from './mechs'
 import { heroes } from './heroes'
 import { costs, type Game, type Snapshot } from './simulation'
 import type { Point, Preview } from './ecs'
@@ -7,6 +8,8 @@ import { canvas, pick, skillPoint, overWorkshop, pointer, project } from './rend
 import './mobile.css'
 
 const icons = {
+  change: 'M4 9a8 8 0 0 1 15-1l2 4m0-6v6h-6M20 15A8 8 0 0 1 5 16l-2-4m0 6v-6h6',
+  jet: 'M12 2l3 8 7 5v2l-8-2v4l2 3-4-1-4 1 2-3v-4l-8 2v-2l7-5z',
   magic: 'M2 21 14 9m-3-3 2-4 2 4 5 1-4 3 1 5-4-3-4 3 1-5-4-3z',
   map: 'M2 5l7-3 7 3 6-3v17l-6 3-7-3-7 3zM9 2v17M16 5v17',
   team: 'M2 5h20M2 12h20M2 19h20',
@@ -263,9 +266,14 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
     find('.belt').hidden = !!placing
     ;(find('.confirm') as HTMLButtonElement).disabled = !plan?.valid
     find('.board').hidden = !tank || (!riding && dist(p, tank) > 95)
-    find('.switch').hidden = find('.secondary').hidden = riding
+    setAction('[data-action=b]', tank && atGarage(p) ? '机械库' : '工坊', 'hammer')
+    find('.switch').hidden = riding && !tank?.mode
+    find('.secondary').hidden = riding && tank?.mode !== 4
+    find('.secondary').dataset.action = riding ? 'g' : 'gather'
     if (riding) {
-      const slash = tank?.mode === 2
+      setAction('.switch', '变形', 'change')
+      setAction('.secondary', tank?.flying ? '降落' : '起飞', 'jet')
+      const slash = tank && melee(tank)
       setAction('.attack', slash ? '横扫' : '开火', slash ? 'sword' : 'gun')
       setAction('.board', '下车', 'vehicle')
     } else {

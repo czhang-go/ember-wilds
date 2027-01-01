@@ -33,6 +33,31 @@ export class Sculpt {
     g.rotateZ(roll).rotateX(pitch).rotateY(yaw).translate(x, y, z)
     return this.part(g, color)
   }
+  // The wing panels are small triangle fans, with a hard edge between the skin and rim.
+  panel(color: number, outline: [number, number][], thickness: number) {
+    const points: number[] = []
+    const indices: number[] = []
+    const n = outline.length
+    const half = thickness / 2 + 0.6
+    for (const y of [half, -half]) for (const [x, z] of outline) points.push(x, y, z)
+    for (let i = 1; i < n - 1; i++) indices.push(0, i, i + 1, n, n + i + 1, n + i)
+    for (let i = 0; i < n; i++) {
+      const [x, z] = outline[i],
+        [u, w] = outline[(i + 1) % n]
+      const a = points.length / 3
+      points.push(x, half, z, x, -half, z, u, -half, w, u, half, w)
+      indices.push(a, a + 1, a + 2, a, a + 2, a + 3)
+    }
+    // Mirrored wings use the opposite winding.
+    const [[x, z], [u, w], [a, b]] = outline
+    const cross = (w - z) * (a - x) - (u - x) * (b - z)
+    if (cross < 0) indices.reverse()
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+    g.setIndex(indices)
+    g.computeVertexNormals()
+    return this.part(g, color)
+  }
   hipRoof(color: number, y: number, base: number, top: number, h: number) {
     const g = new T.CylinderGeometry(top * Math.SQRT2, base * Math.SQRT2, h, 4)
     g.rotateY(Math.PI / 4).translate(0, y + h / 2, 0)

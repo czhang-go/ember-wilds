@@ -31,7 +31,7 @@ export function power(
   )
 }
 export const vehiclePower = (level: number, mode: number) =>
-  [44, 66, 48, 40][mode] + (level - 1) * growth.vehicle
+  [44, 66, 48, 40, 38][mode] + (level - 1) * growth.vehicle
 
 // All simulation distances use ten world units per metre.
 export const drone = {

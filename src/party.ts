@@ -47,7 +47,7 @@ export function command(game: Game, id: number, data: unknown) {
   game.asGuest(id, () => {
     switch (op) {
       case 'key':
-        if (['r', 'q', 'f', ' '].includes(a)) game.press(a)
+        if (['r', 'q', 'f', 'g', ' '].includes(a)) game.press(a)
         break
       case 'attack':
         if (point(a)) {
@@ -268,7 +268,7 @@ export function guestController(local: Game, id: number, send: (cmd: Command) =>
       const slot = skillKeys.indexOf(k)
       if (slot >= 0) cast(slot)
       else if (k === '1' || k === '2') local.press(k)
-      else if (['r', 'q', 'f', ' ', 'e'].includes(k)) {
+      else if (['r', 'q', 'f', 'g', ' ', 'e'].includes(k)) {
         state.p.targeting = null
         if (k !== 'e') send(['key', k])
       }

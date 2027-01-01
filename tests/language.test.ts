@@ -55,7 +55,7 @@ test('switching text leaves hero, inventory, cooldowns and recipe IDs untouched'
 
 test('tank upgrades, workshop costs and trial recipes still work in English', () => {
   setLanguage(true)
-  for (const trial of ['tank', 'assault', 'amphibious', 'artillery']) {
+  for (const trial of ['tank', 'assault', 'amphibious', 'artillery', 'flight']) {
     const game = createGame()
     assert.ok(loadTrial(game, trial))
     const state = game.read()

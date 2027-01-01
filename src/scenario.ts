@@ -8,9 +8,10 @@ export function loadScenario(game: Game, count: number) {
   p.hp = p.max = base.hp = base.max = 100000
   bag[0] = bag[1] = bag[2] = 500
   for (let i = 0; i < 8; i++) {
-    const a = (tau * i) / 8
+    const a = (tau * i) / 8,
+      r = i === 7 ? 82 : 112
     game.plan('塔')
-    game.place({ x: Math.cos(a) * 112, y: Math.sin(a) * 112 })
+    game.place({ x: Math.cos(a) * r, y: Math.sin(a) * r })
   }
   const random = randomStream(47)
   for (let i = 0; i < count; i++) {
@@ -59,13 +60,17 @@ export function loadTrial(game: Game, key: string | null) {
     }
     return true
   }
-  const mode = ['tank', 'artillery', 'assault', 'amphibious'].indexOf(key ?? '')
+  const mode = ['tank', 'artillery', 'assault', 'amphibious', 'flight'].indexOf(key ?? '')
   if (mode < 0) return false
-  const lake = mode === 3
-  Object.assign(p, lake ? { x: 96, y: 536 } : { x: 32, y: 35 })
+  Object.assign(p, { x: 123, y: -114 })
   buy('制造坦克')
+  if (mode === 4) for (const name of forms.slice(1, 4)) buy(name)
   if (mode) buy(forms[mode])
   game.press('f')
+  if (mode === 4) return true
+  const arena = mode === 3 ? { x: 136, y: 536 } : { x: 84, y: 35 }
+  Object.assign(game.read().tank!, arena)
+  Object.assign(p, arena)
   buy('采集机器人')
   buy('战斗机器人')
   for (const b of helpers) {

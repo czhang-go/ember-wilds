@@ -50,8 +50,20 @@ import {
   type Species,
 } from './ecs'
 import { pos, dist, nearest, tau, along, alive, randomStream } from './math'
-export const forms = ['坦克', '重炮机甲', '突袭机甲', '两栖机甲']
-export const weaponDelay = [0.62, 0.84, 0.31, 0.4]
+import {
+  altitude,
+  atGarage,
+  garagePad,
+  forms,
+  formName,
+  driveSpeed,
+  shoot,
+  shifting,
+  changingAltitude,
+  weaponDelay,
+  vehicles,
+} from './mechs'
+export { forms, weaponDelay }
 export const DAY_SECONDS = 120
 const RAID_TIMES = [3, 11, 21, 30].map((day) => (day - 1) * DAY_SECONDS)
 export const BOSS_TIME = RAID_TIMES[3]
@@ -220,7 +232,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     const seat = guests.get(id)
     if (!seat) return
     if (driver === seat.p) {
-      if (tank && water(tank.x, tank.y)) Object.assign(tank, spawnPoint(120, 20, 25))
+      if (tank && (tank.flying || tank.lift || water(tank.x, tank.y))) park(tank)
       driver = null
     }
     for (const unit of [...helpers, ...builds]) if (unit.owner === id) unit.owner = 1
@@ -641,8 +653,9 @@ export function createGame(rollLoot: () => number = Math.random) {
       p.cd = hero.melee * speed
     }
   }
-  function damage(t: Entity & Health, n: number) {
+  function damage(t: Entity & Health, n: number, ranged = false) {
     if (t === driver && tank) {
+      if (!ranged && (tank.lift ?? 0) > 0.5) return
       const dealt = Math.ceil(n * 0.65)
       tank.hp -= dealt
       showDamage(tank, dealt, 'enemy')
@@ -651,7 +664,7 @@ export function createGame(rollLoot: () => number = Math.random) {
         world.remove(tank)
         tank = null
         say('载具损毁，已弹出')
-        if (water(t.x, t.y)) Object.assign(t, spawnPoint(t.x, t.y, 14))
+        if (blocked(t.x, t.y) || !clear(t, cover, 14)) Object.assign(t, spawnPoint(t.x, t.y, 14))
       }
     } else {
       const victim = party.find((o) => o === t)
@@ -673,6 +686,9 @@ export function createGame(rollLoot: () => number = Math.random) {
       showDamage(t, dealt, 'enemy')
     }
   }
+  function targetHeight(o: Entity) {
+    return height(o.x, o.y) + 24 + (tank && driver === o ? altitude(tank) : 0)
+  }
   function fireSpine(m: Mob, target: Player) {
     const angle = Math.atan2(target.y - m.y, target.x - m.x)
     const z = height(m.x, m.y) + 24
@@ -681,7 +697,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       angle,
       life: 1.45,
       z,
-      slope: (height(target.x, target.y) + 24 - z) / Math.max(1, dist(m, target)),
+      slope: (targetHeight(target) - z) / Math.max(1, dist(m, target)),
     })
     m.cd = attacks.棘兽.volley
   }
@@ -697,7 +713,7 @@ export function createGame(rollLoot: () => number = Math.random) {
         victim = null
       for (const obj of [...party, base, ...builds, ...helpers]) {
         if (!alive(obj)) continue
-        if (Math.abs(s.z - height(obj.x, obj.y) - 24) > 26) continue
+        if (Math.abs(s.z - targetHeight(obj)) > 26) continue
         const touch = contact(
           s,
           end,
@@ -711,7 +727,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       }
       if (t !== Infinity) {
         sparks(along(s, end, t))
-        if (victim) damage(victim, attacks.棘兽.spine)
+        if (victim) damage(victim, attacks.棘兽.spine, true)
         return false
       }
       Object.assign(s, end)
@@ -774,20 +790,34 @@ export function createGame(rollLoot: () => number = Math.random) {
     const { keys, held } = input
     const dx = input.stick?.x ?? Number(!!keys.d) - Number(!!keys.a),
       dy = input.stick?.y ?? Number(!!keys.s) - Number(!!keys.w)
-    let mode = driver === p && tank ? tank.mode : -1
+    const machine = driver === p ? tank : null
+    if (machine?.mode === 4) {
+      const lift = machine.lift ?? 0
+      machine.lift = machine.flying ? Math.min(1, lift + dt / 0.72) : Math.max(0, lift - dt / 0.72)
+    }
+    const locked = machine && (shifting(machine, time) || changingAltitude(machine))
+    const airborne = !!machine?.lift
     let old = pos(p.x, p.y),
       length = Math.max(1, Math.hypot(dx, dy))
     let ease = 1 - Math.exp(-dt * (dx || dy ? 17 : 26))
     p.vx += (dx / length - p.vx) * ease
     p.vy += (dy / length - p.vy) * ease
-    let speedNow = ([155, 138, 290, 190][mode] || heroes[p.hero].speed) * Math.hypot(p.vx, p.vy)
+    let speedNow = (machine ? driveSpeed(machine) : heroes[p.hero].speed) * Math.hypot(p.vx, p.vy)
     if (driver !== p && p.relics.includes('boots')) speedNow *= 1.18
     if (driver !== p && p.fields.some((f) => f.kind === 'haste')) speedNow *= 1.45
     if ((p.slowedUntil ?? 0) > time) speedNow *= 0.58
-    if (speedNow > 2)
-      move(p, pos(p.x + p.vx * 100, p.y + p.vy * 100), dt * speedNow, mode === 3, driver === p ? 23 : 14)
+    if (locked) p.vx = p.vy = 0
+    else if (speedNow > 2)
+      move(
+        p,
+        pos(p.x + p.vx * 100, p.y + p.vy * 100),
+        dt * speedNow,
+        airborne || machine?.mode === 3,
+        airborne ? 0 : machine ? 23 : 14,
+      )
     for (const site of sites) {
-      if (looted.has(site.name) || Math.abs(p.x - site.x) > 110 || dist(p, chest(site)) > 56) continue
+      if (airborne || looted.has(site.name) || Math.abs(p.x - site.x) > 110 || dist(p, chest(site)) > 56)
+        continue
       const reward = supplies[site.kind]
       bag[reward.item] += reward.amount
       looted.add(site.name)
@@ -796,41 +826,27 @@ export function createGame(rollLoot: () => number = Math.random) {
         english(site.name) + ' · +' + reward.amount + ' ' + english(reward.label).toLowerCase(),
       )
     }
-    collectDrops()
+    if (!airborne) collectDrops()
     gather(dt, dx || dy)
     let step = dist(old, p)
     p.walk += (Math.min(1, step / (180 * dt || 1)) - p.walk) * (1 - Math.exp(-dt * 24))
     // One gait cycle covers two 28-unit steps.
     p.stride += (step * tau) / 56
-    if (step > 0.1 && !p.work && !p.swing && p.aim <= 0) turn(Math.atan2(p.y - old.y, p.x - old.x))
+    if (!machine && step > 0.1 && !p.work && !p.swing && p.aim <= 0)
+      turn(Math.atan2(p.y - old.y, p.x - old.x))
     fight(dt)
-    if (driver === p && tank) Object.assign(tank, pos(p.x, p.y))
-
-    if (driver === p && tank && (keys[' '] || held || p.queue > 0) && p.cd <= 0) {
-      let range = [390, 480, 138, 385][mode] || 295
-      let targets = mobs.filter(
-        (m) => alive(m) && dist(p, m) < range && obstruction(p, m, cover) === Infinity,
-      )
-      let a = held || p.clicked ? nearest(input.aim, targets, 98) : null
-      a =
-        a ||
-        nearest(
-          p,
-          targets.filter((m) => m.type !== '鹿'),
-        ) ||
-        nearest(p, targets)
-      if (a) {
-        p.face = Math.sign(a.x - p.x) || 1
-        p.clicked = false
-        p.queue = 0
-        tank.action = { x: a.x, y: a.y, at: time }
-        const dmg = vehiclePower(p.lv, mode)
-        hit(a, dmg)
-        p.cd = weaponDelay[mode]
-        if (mode === 1 || mode === 2)
-          for (let m of mobs)
-            if (m.type !== '鹿' && alive(m) && m !== a && dist(mode === 2 ? p : a, m) < 148) hit(m, dmg)
-      }
+    if (!machine) return
+    Object.assign(machine, pos(p.x, p.y))
+    if (locked) return
+    if (held || p.clicked) turn(Math.atan2(input.aim.y - p.y, input.aim.x - p.x))
+    else if (dx || dy) turn(Math.atan2(dy, dx))
+    machine.facing = Math.PI / 2 - p.angle
+    if ((keys[' '] || held || p.queue > 0) && p.cd <= 0) {
+      p.clicked = false
+      p.queue = 0
+      const damage = vehiclePower(p.lv, machine.mode)
+      shoot(machine, p, time, ecs, (m) => hit(m, damage), sparks)
+      p.cd = weaponDelay[machine.mode]
     }
   }
   function cleanupSystem() {
@@ -884,6 +900,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     return (
       dist(o, p) < 285 &&
       dist(o, base) > 62 &&
+      dist(o, garagePad) > 67 &&
       flat(o.x, o.y) &&
       !dens.some((d) => dist(o, d) < 110) &&
       !sites.some((s) => !looted.has(s.name) && dist(chest(s), o) < 45) &&
@@ -934,9 +951,41 @@ export function createGame(rollLoot: () => number = Math.random) {
       say('建造完成')
     }
   }
+  function park(o: Tank) {
+    Object.assign(o, garagePad)
+    o.action = o.shiftAt = undefined
+    o.flying = false
+    o.lift = 0
+    o.facing = 0.55
+  }
+  function transform(o: Tank) {
+    if (!o.mode) return say('到营火北侧机械库改装', 'Visit the garage north of the fire.')
+    if (shifting(o, time) || changingAltitude(o)) return
+    o.vehicle = !o.vehicle
+    o.shiftAt = time
+    o.action = undefined
+    if (o.mode === 4 && o.vehicle) o.flying = true
+    p.queue = 0
+    say('变形 · ' + formName(o), 'Change · ' + english(formName(o)))
+  }
+  function flight(o: Tank) {
+    if (o.mode !== 4 || shifting(o, time) || changingAltitude(o)) return
+    if (
+      o.flying &&
+      (!flat(p.x, p.y) ||
+        !clear(p, cover, 25) ||
+        dist(p, base) < 54 ||
+        builds.some((b) => dist(p, b) < 50))
+    )
+      return say('请飞到陆地空地再降落', 'Find clear land first.')
+    o.flying = !o.flying
+    say(o.flying ? '起飞' : '降落')
+  }
   function ride() {
     if (driver && driver !== p) return say('队友正在驾驶', 'A friend is driving')
     if (!tank) return say('按 B 制造坦克')
+    if (shifting(tank, time)) return
+    if (driver === p && (tank.flying || tank.lift)) return say('请先降落', 'Land first.')
     if (driver === p && water(p.x, p.y)) return say('请靠岸后下车')
     if (dist(tank, p) > 95) return say('走近战车后按 F')
     if (driver !== p) {
@@ -946,6 +995,8 @@ export function createGame(rollLoot: () => number = Math.random) {
       )
         return say('请从无遮挡的一侧上车')
       Object.assign(p, pos(tank.x, tank.y))
+      if (tank.facing !== undefined) turn(Math.PI / 2 - tank.facing)
+      tank.facing = Math.PI / 2 - p.angle
       p.work = null
       p.swing = null
     } else {
@@ -969,7 +1020,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     p.clicked = false
     p.targeting = null
     driver = driver ? null : p
-    if (driver === p) say('正在驾驶 ' + forms[tank.mode], 'Driving · ' + english(forms[tank.mode]))
+    if (driver === p) say('正在驾驶 ' + formName(tank), 'Driving · ' + english(formName(tank)))
     else say('已下车')
   }
   function eat() {
@@ -1080,19 +1131,46 @@ export function createGame(rollLoot: () => number = Math.random) {
         },
         tank.hp >= 240,
       )
-      if (!tank.mode)
-        for (let i = 1; i <= 3; i++)
+      if (atGarage(p)) {
+        const busy = !!driver || shifting(tank, time)
+        recipe(
+          '召回机甲',
+          price(0),
+          en ? 'Park by the garage' : '停到机械库东侧',
+          () => {
+            if (tank) park(tank)
+          },
+          busy,
+        )
+        for (let i = 1; i < forms.length; i++) {
+          const owned = tank.unlocked?.includes(i)
+          const desc = ['', '远程范围炮击', '高速近身横扫', '水上行走', '空中飞行'][i]
           recipe(
             forms[i],
-            vehicleCosts[i],
-            tr(['', '远程范围炮击', '高速近身横扫', '水上行走'][i]) + (en ? ' · Pick one' : ' · 三选一'),
+            owned ? price(0) : vehicleCosts[i],
+            tr(vehicles[i]) +
+              ' · ' +
+              tr(desc) +
+              (i === tank.mode
+                ? en
+                  ? ' · In use'
+                  : ' · 已装配'
+                : owned
+                  ? en
+                    ? ' · Free'
+                    : ' · 免费换装'
+                  : ''),
             () => {
-              if (tank) {
-                tank.mode = i
-                tank.action = undefined
-              }
+              if (!tank) return
+              if (!owned) (tank.unlocked ??= []).push(i)
+              park(tank)
+              tank.mode = i
+              tank.vehicle = false
             },
+            busy || i === tank.mode,
           )
+        }
+      }
     }
 
     recipe('出售物资', price(16, 12), '换取 6 金币', () => {
@@ -1101,7 +1179,8 @@ export function createGame(rollLoot: () => number = Math.random) {
     return list
   }
   function recipes(): Recipe[] {
-    const owner = p
+    const owner = p,
+      installed = tank?.mode
     return offers().map(({ name, cost, desc, disabled }) => ({
       name,
       cost,
@@ -1109,7 +1188,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       disabled,
       buy() {
         // An upgrade bought via one path also changes the price on the other path.
-        if (p !== owner) return false
+        if (p !== owner || (forms.includes(name) && tank?.mode !== installed)) return false
         const current = offers().find((r) => r.name === name)
         if (!current || current.disabled || current.cost.some((v, i) => v !== cost[i])) return false
         if (!pay(current.cost)) return false
@@ -1164,6 +1243,10 @@ export function createGame(rollLoot: () => number = Math.random) {
     }
     if (k === ' ' || k === 'e' || k === 'r') p.targeting = null
     if (k === ' ') p.queue = 0.18
+    if (driver === p && tank) {
+      if (k === 'r') return transform(tank)
+      if (k === 'g') return flight(tank)
+    }
     if (k === 'r' && driver !== p && !p.swing) {
       p.bow = !p.bow
       p.aim = 0

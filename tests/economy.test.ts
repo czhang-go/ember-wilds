@@ -68,7 +68,7 @@ test('forge and shop prices rise together, old offers cannot bypass crystal cost
   bag.fill(500)
   assert.ok(!offer(g, '强化剑与弩').buy() && !offer(g, '购买武器').buy())
 })
-test('vehicles require rare materials for both the hull and a single specialization', () => {
+test('garage upgrades require rare materials and reject stale orders', () => {
   for (const [i, name] of ['重炮机甲', '突袭机甲', '两栖机甲'].entries()) {
     const g = createGame()
     const { bag } = g.read()
@@ -80,6 +80,7 @@ test('vehicles require rare materials for both the hull and a single specializat
     bag[crystalSlot]++
     assert.ok(offer(g, '制造坦克').buy())
     assert.deepEqual(bag, [164, 152, 164, 200, 0])
+    Object.assign(g.read().p, { x: 123, y: -114 })
     const mech = offer(g, name)
     assert.ok(!mech.buy())
     bag[crystalSlot] = i === 0 ? 5 : 4

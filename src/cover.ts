@@ -1,7 +1,7 @@
 import { inBounds } from './terrain'
 type Point = { x: number; y: number }
 export type Cover = Point & { hp: number; type: string; size: number }
-const radius = (o: Cover) => (o.type === '木' ? 12 : o.type === '工坊' ? 53 : 28) * o.size
+export const radius = (o: Cover) => (o.type === '木' ? 12 : o.type === '工坊' ? 53 : 28) * o.size
 
 // Return the first point of contact, including when a fast shot crosses a whole trunk.
 export function contact(a: Point, b: Point, o: Point, r: number) {
