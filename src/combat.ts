@@ -11,9 +11,10 @@ export const attacks = {
   潮钳蟹: { melee: 7, interval: 0.82 },
   苔灯蛾: { melee: 3, interval: 1.6 },
   王: {
+    hp: 7200,
     melee: 32,
     interval: 1.15,
-    quake: { damage: 40, radius: 130, range: 350, windup: 1.8, cooldown: 6 },
+    quake: { damage: 48, radius: 130, range: 400, windup: 1.8, cooldown: 4.6 },
   },
 } as const
 

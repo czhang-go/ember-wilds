@@ -517,10 +517,10 @@ function menu(page = 'craft', selected?: Hero) {
       (en
         ? `<small>Damage from one hit before armor helps.</small>
       <p>Wolf bite ${attacks.兽.melee} · Spike Beast shot ${attacks.棘兽.spine} or bite ${attacks.棘兽.melee} · Horn King hit ${attacks.王.melee}</p>
-      <p><b style="color:#ff946a">Ground Slam · ${attacks.王.quake.damage}</b> Run out of the red circle before it fills up. You have ${attacks.王.quake.windup} seconds. <a href="?trial=boss&lang=en" target="_blank" rel="noopener" style="color:#ffda83">Try it ↗</a></p>`
+      <p><b style="color:#ff946a">Ground Slam · ${attacks.王.quake.damage}</b> The king changes at 70% and 35% HP. Dodge red circles, step into the safe center of a ring. For Sun Burst, move out, then back in. <a href="?trial=boss&lang=en" target="_blank" rel="noopener" style="color:#ffda83">Try it ↗</a></p>`
         : `<small>以下为减伤前的单次伤害</small>
       <p>野狼撕咬 ${attacks.兽.melee}　棘兽红刺 ${attacks.棘兽.spine}、近战 ${attacks.棘兽.melee}　裂角兽王扑击 ${attacks.王.melee}</p>
-      <p><b style="color:#ff946a">裂地震 · ${attacks.王.quake.damage} 伤害</b>　兽王锁定地面后，红圈会在 ${attacks.王.quake.windup} 秒内填满。提前跑出圈外即可躲开。<a href="?trial=boss&lang=zh" target="_blank" rel="noopener" style="color:#ffda83">试战兽王 ↗</a></p>`) +
+      <p><b style="color:#ff946a">裂地震 · ${attacks.王.quake.damage} 伤害</b>　兽王在剩余 70% 和 35% 生命时变身。横移躲裂隙，分散躲坠星，咆哮时进入青色内圈。终焉之心先往外跑，爆炸后立刻折返。<a href="?trial=boss&lang=zh" target="_blank" rel="noopener" style="color:#ffda83">试战兽王 ↗</a></p>`) +
         species
           .map((name) => {
             const { color, tip, role, hp } = book[name]

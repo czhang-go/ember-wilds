@@ -66,7 +66,7 @@ test('king scales at wave spawn and higher levels cost more', () => {
   assert.equal(xpRequired(5), 300)
   g.join(2, 'mage')
   g.challenge()
-  assert.equal(g.read().mobs.find((o) => o.type === '王')?.max, 4800)
+  assert.equal(g.read().mobs.find((o) => o.type === '王')?.max, 12600)
 })
 test('a raider follows beyond normal awareness, then returns to the fire', () => {
   const g = arena()

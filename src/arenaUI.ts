@@ -7,7 +7,7 @@ import { en, tr } from './i18n'
 import './arena.css'
 
 export function arenaPicker(root: HTMLElement, setup: ArenaSetup) {
-  const opponents = ['target', 'pack', ...bossTypes] as const
+  const opponents = ['target', 'pack', ...bossTypes, '王'] as const
   const levels = [1, 5, 10] as const
   root.innerHTML =
     '<h3>' +
@@ -34,7 +34,7 @@ export function arenaPicker(root: HTMLElement, setup: ArenaSetup) {
             ? en
               ? 'Wolf pack'
               : '近战狼群与棘兽'
-            : tr(id),
+            : tr(id === '王' ? '裂角兽王' : id),
         id,
       ),
     )
@@ -103,7 +103,11 @@ export function arenaPicker(root: HTMLElement, setup: ArenaSetup) {
           ? en
             ? 'Dodge spikes and fight three wolves.'
             : '两只近战狼和一只棘兽，注意躲避远程攻击。'
-          : tr(bosses[enemy].skill) + ' · ' + tr(bosses[enemy].tip)
+          : enemy === '王'
+            ? en
+              ? 'Final boss · Move into the safe center after the first blast.'
+              : '最终首领 · 终焉第一击后，立刻回到圆心躲避余波。'
+            : tr(bosses[enemy].skill) + ' · ' + tr(bosses[enemy].tip)
   }
   sync()
 }

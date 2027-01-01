@@ -99,7 +99,7 @@ export type Recipe = {
 export type ArenaSetup = {
   hero: Hero
   mode: 0 | 1 | 2 | 3 | 4
-  enemy: 'target' | 'pack' | Boss
+  enemy: 'target' | 'pack' | '王' | Boss
   level: 1 | 5 | 10
 }
 export function createArena(config: ArenaSetup, controls?: Controls) {
@@ -165,7 +165,7 @@ export function createGame(
       : isSpecialist(type)
         ? book[type].hp + bonus
         : type === '王'
-          ? Math.round(3000 * (1 + 0.6 * (party.length - 1)))
+          ? Math.round(attacks.王.hp * (1 + 0.75 * (party.length - 1)))
           : type === '鹿'
             ? 36
             : raid

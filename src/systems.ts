@@ -1,3 +1,4 @@
+import { kingPhase, kingTurn } from './hornKing'
 import { towers } from './towers'
 import { bossAI, wildBoss } from './bosses'
 import { attacks } from './combat'
@@ -158,6 +159,7 @@ export function unitSystems(
       }
     }
   }
+  const king = kingTurn(ecs, base, party, damage)
   const skills = enemySkills(ecs, nav, p, base, damage, beam, party)
   function enemySystem(dt: number, time: number) {
     const living = party.filter((o) => alive(o) && !o.visit)
@@ -236,9 +238,10 @@ export function unitSystems(
       }
       const ranged = m.type === '棘兽'
       const boss = m.type === '王'
-      if (boss && skills.quake(m, dt, time, p)) continue
+      if (boss && king(m, dt, time, p)) continue
       let t =
-        distanceToPlayer < awareness(m, time, lured ? 550 : ranged ? 340 : m.raid ? 160 : 260)
+        distanceToPlayer <
+        awareness(m, time, lured ? 550 : ranged ? 340 : boss ? 245 : m.raid ? 160 : 260)
           ? p
           : m.raid
             ? base
@@ -266,14 +269,18 @@ export function unitSystems(
         travel(
           m,
           flank ? pos(t.x + Math.cos(a) * 64, t.y + Math.sin(a) * 64) : t,
-          step * (boss ? 40 : lured && t === p ? 120 : flank ? 108 : 68),
+          step * (boss ? 47 + kingPhase(m) * 11 : lured && t === p ? 120 : flank ? 108 : 68),
           time,
         )
       } else if (m.cd <= 0) {
         const attack = boss ? attacks.王 : ranged ? attacks.棘兽 : attacks.兽
         m.cd = attack.interval
-        beam(m, t, '#ff715d')
-        damage(t, Math.round(attack.melee * (m.attackScale ?? 1)))
+        if (boss) m.facing = Math.atan2(t.x - m.x, t.y - m.y)
+        else beam(m, t, '#ff715d')
+        damage(
+          t,
+          Math.round(attack.melee * (boss ? 1 + 0.22 * (kingPhase(m) - 1) : (m.attackScale ?? 1))),
+        )
       }
     }
   }

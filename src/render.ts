@@ -13,7 +13,8 @@ import { face } from './heroUI'
 import { magic } from './views/spells'
 import { costs, symbols, shortfall } from './economy'
 import { chest, sites } from './region'
-import { attacks, drone, xpRequired } from './combat'
+import { kingPhase, kingSkills, type KingMove } from './hornKing'
+import { drone, xpRequired } from './combat'
 import { book, special, webRadius, slamRadius, rushRadius } from './enemies'
 import { mobile, bounds } from './device'
 import { bakeLand } from './views/landscape'
@@ -303,9 +304,11 @@ function bar(x: number, y: number, w: number, h: number, f: number, col: string)
   rect(x, y, w, h, '#0b2024', h / 2)
   if (f > 0) rect(x + 1, y + 1, (w - 2) * clamp(f, 0, 1), h - 2, col, h / 2)
 }
+const kingTrial = trial === 'boss' || trial === 'boss2' || trial === 'boss3'
 const bossTrial = bossTypes.find((key) => bosses[key].trial === trial)
 function bossLabel(m: Snapshot['mobs'][number], time: number) {
-  if (!wildBoss(m.type)) return tr('裂角兽王')
+  if (!wildBoss(m.type))
+    return tr('裂角兽王') + ' · ' + ['', 'I', 'II', 'III'][kingPhase(m)] + ' · ' + Math.max(0, m.hp)
   const spec = bosses[m.type]
   const zone = m.barrage?.zones[m.barrage.next]
   if (!m.barrage || !zone) return tr(m.type)
@@ -316,62 +319,159 @@ function bossLabel(m: Snapshot['mobs'][number], time: number) {
 }
 function nameHeight(type: string) {
   if (wildBoss(type)) return 151
-  if (type === '王') return 140
+  if (type === '王') return 185
   if (type === '塔') return 135
   if (type === '鹿' || type === '战车' || type === '营火') return 88
   return type === '岩炉巨像' ? 95 : type === '苔灯蛾' ? 82 : 62
 }
-// Project the actual hit boundary onto the slopes as well as the flat ground.
-function quakeWarning(aim: Point, p: Point, progress: number, impact = false) {
-  const { radius, windup } = attacks.王.quake
-  const point = (angle: number, scale: number) =>
-    project(pos(aim.x + radius * scale * Math.cos(angle), aim.y + radius * scale * Math.sin(angle)), p)
-  function disc(scale: number, fill: string, edge: string, width: number) {
-    c.beginPath()
-    for (let i = 0; i < 96; i++) {
-      const a = point((tau * i) / 96, scale)
-      c.lineTo(a.x, a.y)
+// Project both edges onto the terrain. The bright center of a roar stays safe.
+function kingMagic(m: Snapshot['mobs'][number], p: Point, time: number) {
+  const phase = kingPhase(m)
+  const burst = time - (m.awakened ?? -2)
+  if (burst >= 0 && burst < 1) {
+    const a = project(m, p),
+      r = zoom * (45 + 180 * Math.sqrt(burst))
+    c.save()
+    c.globalAlpha = 1 - burst
+    for (let i = 0; i < 16; i++) {
+      const u = (i * tau) / 16
+      const x = a.x + Math.cos(u) * r,
+        y = a.y + Math.sin(u) * r * Y
+      line(
+        x,
+        y,
+        x,
+        y - zoom * (40 + 30 * Math.sin(i * 3)) * Math.sin(Math.PI * burst),
+        i % 2 ? '#ffb73e' : '#fff4a5',
+        3,
+      )
     }
-    c.closePath()
-    c.fillStyle = fill
-    c.fill()
-    c.strokeStyle = edge
-    c.lineWidth = width
-    c.stroke()
+    c.restore()
   }
-  c.save()
-  c.lineJoin = 'round'
-  if (impact) {
-    c.globalAlpha = 1 - progress
-    disc(1, '#ff7c2673', '#ffde86', 3)
-    disc(Math.sqrt(progress), '#ffe18b44', '#fff6d0', 5)
-  } else {
-    const hot = progress > 0.72
-    disc(1, '#e01c1538', '#6c100ec9', 6)
-    c.strokeStyle = hot ? '#ffdc78' : '#ff5940'
-    c.lineWidth = 3
-    c.stroke()
-    if (progress > 0) disc(progress, '#ff361651', '#ffbe78', 1.5)
-    for (let i = 0; i < 8; i++) {
-      const angle = (i * tau) / 8
-      const a = point(angle - 0.065, 0.97),
-        b = point(angle + 0.065, 0.97),
-        tip = point(angle, 0.83)
-      poly('#ffdf9e', a.x, a.y, b.x, b.y, tip.x, tip.y)
+  function zones(kind: KingMove, points: Point[], f: number, impact: boolean) {
+    const { radius, inner } = kingSkills[kind]
+    const tint = kind === '坠星雨' ? '#ff8ecc' : inner ? '#ff9159' : '#ff5432'
+    const count = points.length > 1 ? 28 : 56
+    c.save()
+    c.lineJoin = 'round'
+    if (impact) c.globalAlpha = 1 - f
+    for (const at of points) {
+      const point = (a: number, r: number) =>
+        project(pos(at.x + Math.cos(a) * r, at.y + Math.sin(a) * r), p)
+      function loop(r: number) {
+        for (let i = 0; i < count; i++) {
+          const b = point((i * tau) / count, r)
+          if (!i) c.moveTo(b.x, b.y)
+          else c.lineTo(b.x, b.y)
+        }
+        c.closePath()
+      }
+      const a = project(at, p)
+      c.beginPath()
+      loop(radius)
+      if (inner) loop(inner)
+      c.fillStyle = impact ? '#ff9a494d' : tint + '33'
+      c.fill('evenodd')
+      c.lineWidth = impact ? 3 : 2
+      c.strokeStyle = impact || f > 0.78 ? '#ffe495' : tint
+      c.stroke()
+      const wave = inner + (radius - inner) * (impact ? Math.sqrt(f) : f)
+      c.beginPath()
+      loop(wave)
+      c.strokeStyle = impact ? '#fff6bb' : '#ffd695'
+      c.lineWidth = impact ? 4 : 1.6
+      c.stroke()
+      if (!impact) {
+        if (inner) {
+          c.beginPath()
+          loop(inner - 5)
+          c.strokeStyle = '#64f7e3'
+          c.stroke()
+        } else {
+          const r = zoom * 12
+          line(a.x - r, a.y, a.x + r, a.y, '#ffe5b7')
+          line(a.x, a.y - r, a.x, a.y + r, '#ffe5b7')
+        }
+        if (kind === '坠星雨' || kind === '终焉之心') {
+          const y = a.y - (1 - f) * zoom * 250
+          line(a.x, y, a.x, y - 64 * zoom, '#ff706488', 15 * zoom)
+          line(a.x, y, a.x, y - 48 * zoom, '#ffe898', 6 * zoom)
+          oval(a.x, y, 12 * zoom, 12 * zoom, tint)
+          oval(a.x, y, 7 * zoom, 7 * zoom, '#fff5d0')
+        }
+      }
+      const n = points.length === 1 ? 12 : 5
+      for (let i = 0; i < n; i++) {
+        const u = (tau * i) / n,
+          b = point(u, impact ? wave : radius * 0.96)
+        if (impact) {
+          const h = zoom * (40 + 25 * Math.cos(i * 4)) * Math.sin(Math.PI * f)
+          poly(tint, b.x - 8 * zoom, b.y, b.x + 5 * zoom, b.y, b.x + 9 * zoom, b.y - h)
+          line(b.x, b.y, b.x + 9 * zoom, b.y - h, '#fff0aa')
+        } else {
+          const d = point(u, radius * 0.84)
+          line(b.x, b.y, d.x, d.y, '#ffe49a', 2)
+        }
+      }
     }
-    const below = p.y < aim.y - radius * 0.45
-    const anchor = point(below ? tau / 4 : -tau / 4, 1)
-    const x = anchor.x,
-      y = anchor.y + (below ? 18 : -18)
-    const text = tr('裂地震') + ' · ' + (Math.ceil((1 - progress) * windup * 10) / 10).toFixed(1) + 's'
-    const size = mobile ? 11 : 13,
-      width = textWidth(text, size) + 18
-    rect(x - width / 2, y - 11, width, 22, hot ? '#a12014' : '#421716f5', 7, '#ff9663')
-    label(text, x, y, size, '#fff5d1')
+    c.restore()
   }
-  c.restore()
+  const impact = m.action,
+    cast = m.cast
+  if (impact?.move && time >= impact.at && time - impact.at < 0.51)
+    zones(impact.move, impact.marks ?? [impact], (time - impact.at) / 0.51, true)
+  if (!cast) return
+  const kind = cast.kind as KingMove
+  const f = clamp(1 - cast.remaining / cast.duration, 0, 1)
+  if (cast.launch) {
+    const ground = project(m, p)
+    oval(ground.x, ground.y, 48 * zoom, 27 * zoom, '#160b2499')
+    const end = project(cast.aim, p)
+    c.save()
+    c.setLineDash([7, 6])
+    line(ground.x, ground.y, end.x, end.y, '#ffdf89', 2)
+    c.restore()
+  }
+  zones(kind, cast.marks ?? [cast.aim], f, false)
+  const { inner, radius } = kingSkills[kind]
+  const hint = inner
+    ? en
+      ? 'Move in'
+      : '贴近圆心'
+    : kind === '熔岩裂隙'
+      ? en
+        ? 'Step aside'
+        : '横向闪避'
+      : kind === '终焉之心'
+        ? en
+          ? 'Out, then in'
+          : '先出后进'
+        : en
+          ? 'Move out'
+          : '离开红圈'
+  const text = tr(kind) + ' · ' + hint + ' · ' + cast.remaining.toFixed(1) + 's'
+  const size = mobile ? 11 : 13,
+    w = textWidth(text, size) + 18
+  const aim = cast.aim,
+    anchor = project(pos(aim.x, aim.y + radius), p)
+  const x = clamp(anchor.x, w / 2 + 4, W - w / 2 - 4),
+    y = clamp(anchor.y + 17, 44, H - 40)
+  rect(
+    x - w / 2,
+    y - 11,
+    w,
+    22,
+    f > 0.76 ? '#a12014' : '#421716f5',
+    7,
+    phase === 3 ? '#ffd573' : '#ff9265',
+  )
+  label(text, x, y, size, '#fff5d1')
 }
-
+function kingBar(m: Snapshot['mobs'][number], x: number, y: number, w: number, h: number) {
+  const phase = kingPhase(m)
+  bar(x, y, w, h, m.hp / m.max, phase === 3 ? '#ff394e' : phase === 2 ? '#ff863f' : '#efb350')
+  for (const pct of [0.35, 0.7]) rect(x + w * pct - 1, y - 1, 2, h + 2, '#ffe4b0')
+}
 function drawWarnings({ mobs, p, time }: Snapshot, active: boolean) {
   function ring(o: Point, radius: number, color: string, progress: number, web = false) {
     const a = project(o, p),
@@ -395,9 +495,7 @@ function drawWarnings({ mobs, p, time }: Snapshot, active: boolean) {
       continue
     }
     if (m.type === '王') {
-      if (m.cast?.kind === '裂地震') quakeWarning(m.cast.aim, p, 1 - m.cast.remaining / m.cast.duration)
-      else if (m.action && time - m.action.at < 0.38)
-        quakeWarning(m.action, p, (time - m.action.at) / 0.38, true)
+      if (dist(m, p) < 1200) kingMagic(m, p, time)
       continue
     }
     if (!special(m)) continue
@@ -1134,13 +1232,20 @@ export function draw(
           ? en
             ? 'Target'
             : '练习靶'
-          : tr(arena.enemy)
+          : tr(arena.enemy === '王' ? '裂角兽王' : arena.enemy)
     const hp = mobs.reduce((n, m) => n + m.hp, 0)
     const cx = W / 2,
       cy = mobile && W < 570 ? y + 91 : y + 19
     panel(cx - 85, cy - 14, 170, 35, 10, '#ad754c')
-    label(foe + '  ·  ' + hp + ' HP', cx, cy - 2, 13, gold)
-    bar(cx - 75, cy + 7, 150, 6, hp / arena.health, '#ff7e60')
+    label(
+      mobs[0]?.type === '王' ? bossLabel(mobs[0], time) : foe + '  ·  ' + hp + ' HP',
+      cx,
+      cy - 2,
+      13,
+      gold,
+    )
+    if (mobs[0]?.type === '王') kingBar(mobs[0], cx - 75, cy + 7, 150, 6)
+    else bar(cx - 75, cy + 7, 150, 6, hp / arena.health, '#ff7e60')
     const help =
       state.ttl > 0
         ? en
@@ -1405,7 +1510,7 @@ function hud(state: Snapshot, speed: number, active: boolean) {
   label(
     won
       ? '荒野探索'
-      : trial === 'boss'
+      : kingTrial
         ? en
           ? 'Boss Practice'
           : '首领试战'
@@ -1493,7 +1598,7 @@ function hud(state: Snapshot, speed: number, active: boolean) {
     cream,
     'left',
   )
-  const showCamp = !bossTrial && dist(p, base) > 330
+  const showCamp = !kingTrial && !bossTrial && dist(p, base) > 330
   if (showCamp) {
     let a = screen(base)
     at(W / 2, 124, 1, () => {
@@ -1558,17 +1663,18 @@ function hud(state: Snapshot, speed: number, active: boolean) {
       540,
     ) ?? mobs.find((o) => o.type === '王')
   if (boss) {
-    const bossY = bossTrial ? 102 : 152
+    const bossY = kingTrial || bossTrial ? 102 : 152
     panel(W / 2 - 148, bossY, 296, 45)
     label(bossLabel(boss, state.time), W / 2, bossY + 15, 15, gold)
-    bar(W / 2 - 135, bossY + 29, 270, 8, boss.hp / boss.max, '#f15e50')
+    if (boss.type === '王') kingBar(boss, W / 2 - 135, bossY + 29, 270, 8)
+    else bar(W / 2 - 135, bossY + 29, 270, 8, boss.hp / boss.max, '#f15e50')
   }
   let near = p.work?.target || nearest(p, nodes.filter(alive), 116)
   let tip =
-    !active && trial === 'boss'
+    !active && kingTrial
       ? en
-        ? 'Use WASD to run out of the red circle'
-        : '按 WASD 开始试战，红圈填满前跑出圈外'
+        ? 'Move with WASD · Dodge red and enter the safe center'
+        : '按 WASD 开始试战，避开红色区域，青色内圈安全'
       : !active && patrolTrial
         ? '巡逻试战　·　按 R 换弩开始　·　蓝圈为机器人巡逻范围'
         : !active && beastTrial
@@ -1681,7 +1787,7 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean, aim?: SkillAi
   label(
     won
       ? '荒野探索'
-      : trial === 'boss'
+      : kingTrial
         ? en
           ? 'Boss Practice'
           : '首领试战'
@@ -1729,7 +1835,7 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean, aim?: SkillAi
     )
     if (riding) bar(x + 7, metaY + 30, stats - 14, 6, 1 - p.cd / weaponDelay[tank.mode], gold)
   }
-  const showCamp = !bossTrial && dist(p, base) > 330
+  const showCamp = !kingTrial && !bossTrial && dist(p, base) > 330
   if (showCamp) {
     const a = project(base, p),
       bx = safe.right - 106
@@ -1752,14 +1858,15 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean, aim?: SkillAi
     const by = metaY + (tank && (compact || alignLeft) ? 49 : 0)
     panel(meterX - 79, by, 158, 30, 9)
     label(bossLabel(boss, state.time), meterX, by + 10, 11, gold)
-    bar(meterX - 69, by + 19, 138, 6, boss.hp / boss.max, '#ff784b')
+    if (boss.type === '王') kingBar(boss, meterX - 69, by + 19, 138, 6)
+    else bar(meterX - 69, by + 19, 138, 6, boss.hp / boss.max, '#ff784b')
   }
   const note = en ? state.noticeEn : notice.replace('按 B', '打开工坊').replace('按 F', '点驾驶')
   let hint =
-    !active && trial === 'boss'
+    !active && kingTrial
       ? en
-        ? 'Drag to run out of the red circle'
-        : '拖动摇杆，红圈填满前跑出去'
+        ? 'Move to start · Dodge red'
+        : '摇杆移动 · 躲红圈，进青圈'
       : !active && patrolTrial
         ? '点换弩开始 · 蓝圈内巡逻'
         : !active && beastTrial

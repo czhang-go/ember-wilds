@@ -1,3 +1,4 @@
+import type { KingMove } from './hornKing'
 import type { Forged } from './weapons'
 import type { Boss, Barrage } from './bosses'
 import type { Relic } from './hunts'
@@ -9,7 +10,9 @@ export type Health = { hp: number; max: number }
 export type Specialist = '赤鬃犀' | '霜网蛛' | '岩炉巨像' | '潮钳蟹' | '苔灯蛾'
 export type MobType = '兽' | '棘兽' | '王' | '鹿' | Specialist | Boss
 export type Cast = {
-  kind: '冲锋' | '突进' | '眩晕' | '霜网' | '重砸' | '甲壳' | '回春' | '裂地震'
+  kind: '冲锋' | '突进' | '眩晕' | '霜网' | '重砸' | '甲壳' | '回春' | KingMove
+  marks?: Point[]
+  launch?: Point
   aim: Point
   remaining: number
   duration: number
@@ -72,7 +75,10 @@ export type Entity = Point &
     companion?: true
     follow?: boolean
     mode?: number
-    action?: Point & { at: number; wood?: boolean }
+    sequence?: number
+    crown?: number
+    awakened?: number
+    action?: Point & { at: number; wood?: boolean; move?: KingMove; marks?: Point[] }
     defense?: Defense
     healing?: number
     scout?: { slot: number; scanAt: number; target?: Mob; returning?: boolean }

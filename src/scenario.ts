@@ -92,12 +92,21 @@ export function loadTrial(game: Game, key: string | null) {
     for (const dx of [68, 104, 140]) game.enemy(p.x + dx, p.y)
     return true
   }
-  if (key === 'beasts' || key === 'patrol' || key === 'boss') {
+  const kingTrial = key === 'boss' || key === 'boss2' || key === 'boss3'
+  if (key === 'beasts' || key === 'patrol' || kingTrial) {
     Object.assign(p, { x: -38, y: -498 })
     for (const m of [...mobs]) game.ecs.world.remove(m)
     for (const n of [...nodes]) if (dist(p, n) < 330) game.ecs.world.remove(n)
-    if (key === 'boss') {
-      const king = game.enemy(p.x - 215, p.y + 50, '王', true)
+    if (kingTrial) {
+      const king = game.enemy(p.x - 181, p.y - 102, '王', true)
+      if (key !== 'boss') {
+        king.crown = key === 'boss2' ? 2 : 3
+        king.hp = king.max * (king.crown === 2 ? 0.65 : 0.3)
+        p.lv = 10
+        p.max += (p.lv - 1) * growth.hp
+        p.hp = p.max
+        p.gun = 4
+      }
       king.recovery = 0
       game.update(1 / 60)
       return true

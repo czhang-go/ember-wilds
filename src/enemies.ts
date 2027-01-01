@@ -146,14 +146,6 @@ export function enemySkills(
           p.slowedUntil = time + 2.6
         }
     }
-    if (kind === '裂地震') {
-      const skill = attacks.王.quake
-      m.action = { ...aim, at: time }
-      m.cd = attacks.王.interval
-      m.recovery = skill.cooldown * (m.hp < m.max / 2 ? 0.7 : 1)
-      for (const o of [...builds, base, ...party, ...ecs.helpers])
-        if (alive(o) && dist(o, aim) <= skill.radius) damage(o, skill.damage)
-    }
     if (kind === '重砸') {
       m.action = { ...aim, at: time }
       for (const o of [...builds, base, ...party, ...ecs.helpers])
@@ -166,22 +158,6 @@ export function enemySkills(
             ),
           )
     }
-  }
-  function quake(m: Mob, dt: number, time: number, player: Player) {
-    if (m.cast) {
-      advance(m, m.cast, dt, time)
-      return true
-    }
-    m.recovery = (m.recovery ?? attacks.王.interval) - dt
-    if (m.recovery > 0 || m.cd > 0) return false
-    const skill = attacks.王.quake
-    const target =
-      !player.visit && alive(player) && dist(m, player) <= skill.range
-        ? player
-        : (nearest(m, builds, 75) ?? (m.raid ? base : null))
-    if (!target || dist(m, target) > skill.range) return false
-    startCast(m, '裂地震', target, skill.windup)
-    return true
   }
   function run(m: Mob & { type: Specialist }, dt: number, time: number, p = party[0]) {
     m.recovery = (m.recovery ?? 0) - dt
@@ -277,5 +253,5 @@ export function enemySkills(
       beam(m, target, book[type].color)
     }
   }
-  return { run, quake }
+  return { run }
 }

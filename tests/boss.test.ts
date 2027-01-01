@@ -75,3 +75,119 @@ test('defeating the king before impact cancels its slam', () => {
   assert.equal(p.hp, p.max)
   assert.equal(king.action, undefined)
 })
+
+test('crossing both thresholds preserves a locked cast and triggers the final combo next', () => {
+  const g = createGame()
+  loadTrial(g, 'boss')
+  const {
+    p,
+    mobs: [m],
+  } = g.read()
+  m.hp = m.max * 0.35
+  const locked = m.cast
+  run(g, 1)
+  assert.equal(m.cast, locked)
+  run(g, 0.9)
+  assert.equal(m.crown, 3)
+  assert.equal(p.max - p.hp, quake.damage)
+  run(g, 1.2)
+  assert.equal(m.cast?.kind, '终焉之心')
+})
+test('sun roar leaves a safe center and only hits inside its announced ring', () => {
+  const g = createGame()
+  loadTrial(g, 'boss2')
+  const {
+    p,
+    mobs: [m],
+    party,
+  } = g.read()
+  assert.equal(m.cast?.kind, '日蚀咆哮')
+  g.join(2, 'ranger')
+  g.join(3, 'ranger')
+  Object.assign(party[1], pos(m.x + 115, m.y))
+  Object.assign(party[2], pos(m.x + 265, m.y))
+  run(g, 2.02)
+  assert.equal(p.max - p.hp, 54)
+  assert.ok(party.slice(1).every((o) => o.hp === o.max))
+})
+test('the second blast keeps the original center and allows a full dodge between hits', () => {
+  const g = createGame()
+  loadTrial(g, 'boss3')
+  const {
+    p,
+    mobs: [m],
+    nodes,
+    party,
+  } = g.read()
+  g.join(2, 'ranger')
+  const encode = encoder(g),
+    decode = decoder(nodes, 2)
+  const origin = pos(p.x, p.y)
+  Object.assign(party[1], pos(p.x + 160, p.y))
+  assert.equal(m.cast?.kind, '终焉之心')
+  g.input.keys.d = true
+  run(g, 1.15)
+  g.input.keys.d = false
+  run(g, 0.7)
+  assert.ok(dist(p, origin) > 124 && dist(p, origin) < 254)
+  assert.equal(p.hp, p.max)
+  const guest = decode(encode()).mobs[0]
+  assert.equal(guest.action?.move, '终焉之心')
+  assert.equal(guest.cast?.kind, '终焉余波')
+  assert.deepEqual(guest.cast?.aim, origin)
+  g.input.keys.a = true
+  run(g, 1.15)
+  g.input.keys.a = false
+  run(g, 0.6)
+  assert.equal(p.hp, p.max)
+  assert.equal(party[1].max - party[1].hp, 62)
+})
+test('overlapping star and lava marks hit once and the guest sees the locked pattern', () => {
+  for (const seq of [1, 2]) {
+    const g = createGame()
+    loadTrial(g, 'boss')
+    const {
+      p,
+      mobs: [m],
+      nodes,
+      party,
+    } = g.read()
+    g.join(2, 'ranger')
+    m.cast = undefined
+    m.sequence = seq
+    Object.assign(party[1], pos(p.x + 4, p.y))
+    run(g, 0.05)
+    const cast = decoder(nodes, 2)(encoder(g)()).mobs[0].cast!
+    assert.equal(cast.kind, seq === 1 ? '熔岩裂隙' : '坠星雨')
+    assert.equal(cast.marks?.length, seq === 1 ? 5 : 2)
+    Object.assign(party[1], pos(p.x, p.y + 190))
+    run(g, 1.7)
+    assert.equal(p.max - p.hp, seq === 1 ? 44 : 56)
+    assert.equal(party[1].hp, party[1].max)
+  }
+})
+
+test('the king crouches, leaps to a fixed point, lands once and leaves time to escape', () => {
+  const g = createGame()
+  loadTrial(g, 'boss2')
+  const {
+    p,
+    mobs: [m],
+  } = g.read()
+  m.cast = undefined
+  m.recovery = 0
+  run(g, 0.05)
+  const leap = g.read().mobs[0].cast
+  assert.equal(leap?.kind, '破城飞扑')
+  const { aim, launch } = leap!
+  assert.ok(launch)
+  g.input.keys.d = true
+  run(g, 0.95)
+  assert.equal(dist(m, launch), 0)
+  run(g, 0.35)
+  assert.ok(dist(m, launch) > 0 && dist(m, aim) > 0)
+  run(g, 0.37)
+  assert.equal(dist(m, aim), 0)
+  assert.equal(p.max, p.hp)
+  assert.equal(m.action?.move, '破城飞扑')
+})

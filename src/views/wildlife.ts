@@ -1,3 +1,5 @@
+import { leapProgress } from '../hornKing'
+import { kingModel } from './king'
 import { wildBoss } from '../bosses'
 import { titanModels } from './titans'
 import { denScale } from '../hunts'
@@ -12,8 +14,7 @@ import { Sculpt, span, v } from './sculpt'
 
 const { sin, cos } = Math
 const sides = [-1, 1]
-const thornTint = new T.Color(0xb456ff).multiplyScalar(2.6),
-  kingTint = new T.Color(0xff4661).multiplyScalar(3)
+const thornTint = new T.Color(0xb456ff).multiplyScalar(2.6)
 const umber = 0x452d24,
   cream = 0xffe9bb,
   chestnut = 0xc27840,
@@ -91,31 +92,18 @@ function wolf() {
   }
   return s
 }
-function crest(king: boolean) {
+function crest() {
   const s = new Sculpt()
-  if (king) {
-    for (const k of sides) {
-      s.rod(0xb88942, v(k * 7, 9, 10), v(k * 18, 13, 5), 5, 3).rod(
-        0xffdf8c,
-        v(k * 18, 13, 5),
-        v(k * 21, 23, 11),
-        3,
-        0.2,
-      )
-    }
-    s.oval(0xff4421, 0, 12, 18, 2.6, 4.4, 2)
-  } else {
-    for (const k of [-1, 0, 1]) {
-      const end = v(k * 15, 31 - Math.abs(k) * 5, -14)
-      s.rod(0xac2158, v(k * 6, 6, 3), end, 5, 0.1, 5).rod(
-        0xff7142,
-        v(k * 11, 18 - Math.abs(k) * 2, -6),
-        end,
-        3.3,
-        0.2,
-        5,
-      )
-    }
+  for (const k of [-1, 0, 1]) {
+    const end = v(k * 15, 31 - Math.abs(k) * 5, -14)
+    s.rod(0xac2158, v(k * 6, 6, 3), end, 5, 0.1, 5).rod(
+      0xff7142,
+      v(k * 11, 18 - Math.abs(k) * 2, -6),
+      end,
+      3.3,
+      0.2,
+      5,
+    )
   }
   return s
 }
@@ -141,7 +129,7 @@ export class WildlifeView {
   private beasts
   private stag
   private wolf
-  private horns
+  private king?: ReturnType<typeof kingModel>
   private spikes
   private charge
   constructor(scene: T.Scene) {
@@ -160,8 +148,7 @@ export class WildlifeView {
     )
     this.stag = this.animal(true)
     this.wolf = this.animal(false)
-    this.horns = this.batch(crest(true))
-    this.spikes = this.batch(crest(false))
+    this.spikes = this.batch(crest())
     this.charge = this.batch(new Sculpt().oval(0xff5220, 0, 0, 0, 1, 1, 1))
   }
   private batch(s: Sculpt) {
@@ -315,7 +302,7 @@ export class WildlifeView {
     pose.yaw += Math.atan2(sin(yaw - pose.yaw), cos(yaw - pose.yaw)) * blend
     pose.x = o.x
     pose.y = o.y
-    const scale = wildBoss(o.type) ? 1 : king ? 2.1 : denScale(o)
+    const scale = wildBoss(o.type) ? 1 : king ? 2.35 : denScale(o)
     pose.phase += d / (scale * (deer ? 9 : 7))
     if (dt > 0) pose.speed += (Math.min(1, d / dt / 35) - pose.speed) * blend
     const { phase: q } = pose
@@ -325,17 +312,20 @@ export class WildlifeView {
     const run = pose.speed * (1 - fold),
       breath = sin(t * 2.3 + seed) * (1 - fold)
     const bite = !deer && !ranged ? (1 - fold) * clamp((o.cd - 0.68) / 0.27, 0, 1) ** 2 : 0
-    const charge =
-      !fall && king && o.cast?.kind === '裂地震'
-        ? Math.min(1, (1 - o.cast.remaining / o.cast.duration) * 1.5)
-        : 0
     const graze = deer ? (1 - fold) * clamp(sin(0.83 * t + seed) * 2, 0, 1) * (1 - run) : 0
     const bob = run * (deer ? 4 : 2.1) * sin(q * 2) + breath * 0.6
-    const back = (deer ? 32 : 22) + bob - 2 * bite - 3 * charge
+    const back = (deer ? 32 : 22) + bob - 2 * bite
     const neck = back + (deer ? 2 : 4),
       front = 15 + bite * 8
     this.root.position.set(o.x, height(o.x, o.y), o.y)
     this.root.rotation.set(0, pose.yaw, 0, 'YXZ')
+    if (king && o.cast?.launch && !fall) {
+      const f = leapProgress(o.cast.remaining)
+      const { launch, aim } = o.cast
+      this.root.position.y =
+        height(launch.x, launch.y) * (1 - f) + height(aim.x, aim.y) * f + 4 * f * (1 - f) * 99
+      this.root.rotation.x = -0.42 * sin(f * 2 * Math.PI)
+    }
     if (fall && (deer || king || ranged || o.type === '兽' || o.type === '赤鬃犀')) {
       // Roll around the spine, lowering the centre of mass as the legs give way.
       const bull = o.type === '赤鬃犀',
@@ -359,6 +349,16 @@ export class WildlifeView {
       fall ? 1 + 2.2 * Math.max(0, 1 - fall.phase * 5) - 0.31 * drop : 1 + Math.max(0, o.flash) * 17,
     )
     part.scale.setScalar(1)
+    if (king) {
+      this.king ??= kingModel(
+        (s) => this.batch(s),
+        part,
+        (m) => this.stamp(m),
+      )
+      this.king(o, fall ? 0 : t, q, run, this.battleTime, fall)
+      part.rotation.order = 'XYZ'
+      return
+    }
     if (wildBoss(o.type)) {
       this.titans(o, o.type, fall ? 0 : this.battleTime, q, run, fold)
       return
@@ -369,7 +369,6 @@ export class WildlifeView {
     }
     this.fur.copy(this.tint)
     if (ranged) this.fur.multiply(thornTint)
-    if (king) this.fur.multiply(kingTint)
     part.scale.setScalar(1)
     part.position.set(0, back, bite * 5)
     part.rotation.set(0.07 * run * sin(q), 0, 0)
@@ -382,11 +381,10 @@ export class WildlifeView {
       0,
     )
     this.stamp(model.tail, this.fur)
-    part.position.set(0, neck + 3 * recoil - 5 * drop + 6 * charge, front)
+    part.position.set(0, neck + 3 * recoil - 5 * drop, front)
     part.rotation.set(
       (deer ? 1.03 : 0.33) * fold -
         0.44 * recoil -
-        0.64 * charge +
         0.04 * breath +
         0.12 * run * cos(q) +
         (deer ? 1.91 * graze + 0.32 * run : bite * 0.38),
@@ -394,7 +392,6 @@ export class WildlifeView {
       0,
     )
     this.stamp(model.head, this.fur)
-    if (king) this.stamp(this.horns)
     if (!fall && ranged && o.facing !== undefined && o.cd < 0.55) {
       part.position.set(0, neck + 2, front + 28)
       part.scale.setScalar(3 + 7 * clamp(1 - o.cd / 0.55, 0, 1))

@@ -83,7 +83,7 @@ test('combat freezes on a win or loss. Reset restores the chosen setup', () => {
   assert.equal(g.read().arena?.result, null)
   assert.equal(g.read().arena?.damage, 0)
   assert.equal(g.read().tank?.mode, 1)
-  for (const enemy of [...bossTypes, 'pack'] as const) {
+  for (const enemy of [...bossTypes, '王', 'pack'] as const) {
     const h = createArena({ ...setup, level: 1, enemy })
     assert.equal(h.read().mobs.length, enemy === 'pack' ? 3 : 1)
     run(h, 70)
