@@ -146,3 +146,36 @@ dialog[data-page='portal'] #items {
     padding: 6px;
   }
 }
+dialog[data-page='portal'] {
+  background: linear-gradient(160deg, #183644, #0d202b 72%);
+  border-color: #997648;
+}
+dialog[data-page='portal'] h2 {
+  color: #ffdf9e;
+  letter-spacing: 0.04em;
+}
+dialog[data-page='portal'] canvas {
+  box-shadow:
+    0 0 0 1px #eac3845e,
+    0 3px 9px #030d1c99;
+}
+.gate-pad button {
+  background: linear-gradient(#326263, #193940);
+  border: 1px solid #6d9587;
+  box-shadow:
+    inset 0 2px #f7fbc71a,
+    0 2px #06131c;
+  transition: transform 80ms;
+}
+[data-stage='2'] .gate-pad button {
+  background: linear-gradient(#6a4460, #392637);
+  border-color: #986c65;
+}
+[data-stage='3'] .gate-pad button {
+  background: linear-gradient(#395372, #1a2f47);
+  border-color: #6686a3;
+}
+.gate-pad button:active {
+  transform: translateY(2px);
+  filter: brightness(1.2);
+}
