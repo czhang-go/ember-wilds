@@ -9,7 +9,7 @@ export const bosses = {
     trial: 'bull',
     skill: '裂谷战斧',
     color: '#ffac49',
-    hp: 580,
+    hp: 812,
     speed: 82,
     hit: 18,
     interval: 1.35,
@@ -23,7 +23,7 @@ export const bosses = {
     trial: 'hydra',
     skill: '九首寒潮',
     color: '#68e8ff',
-    hp: 720,
+    hp: 1008,
     speed: 48,
     hit: 11,
     interval: 1.95,
@@ -37,7 +37,7 @@ export const bosses = {
     trial: 'ember',
     skill: '黑日焚环',
     color: '#ff607a',
-    hp: 490,
+    hp: 686,
     speed: 76,
     hit: 14,
     interval: 1.65,
@@ -51,7 +51,7 @@ export const bosses = {
     trial: 'elder',
     skill: '万根牢笼',
     color: '#abe963',
-    hp: 680,
+    hp: 952,
     speed: 42,
     hit: 19,
     interval: 1.55,
@@ -65,7 +65,7 @@ export const bosses = {
     trial: 'emperor',
     skill: '天轨轰炸',
     color: '#ffd350',
-    hp: 800,
+    hp: 1120,
     speed: 56,
     hit: 12,
     interval: 1.65,
@@ -150,7 +150,7 @@ export function bossAI(
     }
     if (age < b.zones.at(-1)!.delay + 0.7) return
     m.barrage = undefined
-    m.recovery = spec.cooldown * (m.hp < m.max * 0.4 ? 0.67 : 1)
+    m.recovery = spec.cooldown * (m.hp < m.max * 0.5 ? 0.58 : 0.88)
   }
   return function run(m: Mob, type: Boss, p: Player, dt: number, time: number) {
     if (m.barrage) {

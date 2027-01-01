@@ -24,6 +24,10 @@ export const lakes = [
 ]
 export const ridges = [
   // x bounds, y bounds, height, ramp end (-1 west or 1 east)
+  [1490, 1880, 128, 326, 78, -1],
+  [2070, 2450, 128, 326, 78, 1],
+  [2590, 2890, 128, 339, 82, 1],
+  [3080, 3550, 128, 339, 82, 1],
   [172, 1170, -650, -122, 105, -1],
   [300, 1150, 128, 336, 74, 1],
   [-1430, -685, 175, 506, 87, 1],
@@ -104,6 +108,7 @@ export function biome(x: number, y: number) {
   return 'woods'
 }
 export function district(x: number, y: number) {
+  if (x > 1170 && Math.abs(y) < 360) return '妖兽山谷'
   if (Math.hypot(x - 609, y - 664) < 86) return '湖心岛'
   if (shore(x, y) < 70)
     return (

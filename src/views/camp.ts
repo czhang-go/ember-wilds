@@ -2,7 +2,7 @@ import * as T from 'three'
 import type { Building, Point, Preview } from '../ecs'
 import { height } from '../terrain'
 import { dist, tau } from '../math'
-import { hearthModel, towerModel, wallModel, workshopModel } from './architecture'
+import { factoryModel, hearthModel, towerModel, wallModel, workshopModel } from './architecture'
 import { garagePad } from '../mechs'
 import { Sculpt } from './sculpt'
 
@@ -163,6 +163,8 @@ export class CampView {
   private flame = fire()
   private sparks = sparks()
   private light = new T.PointLight(0xff912d, 18000, 190)
+  private factories: Batch
+  private previewFactory: Batch
   private towers: Batch
   private walls: Batch
   private previewTower: Batch
@@ -209,6 +211,8 @@ export class CampView {
     const pad = lit(deck.geometry())
     pad.position.set(garagePad.x, level(garagePad), garagePad.y)
     scene.add(this.shop, this.hearth, pad)
+    this.factories = new Batch(scene, factoryModel())
+    this.previewFactory = new Batch(scene, this.factories.model, true)
     this.towers = new Batch(scene, towerModel())
     this.walls = new Batch(scene, wallModel())
     this.previewTower = new Batch(scene, this.towers.model, true)
@@ -223,19 +227,27 @@ export class CampView {
     const sites = join ? [...builds, preview] : builds
     if (this.previous.length !== sites.length || sites.some((b, i) => b !== this.previous[i])) {
       this.previous = sites.slice()
+      this.factories.begin(builds.length)
       this.towers.begin(builds.length)
       this.walls.begin(builds.length * 8)
       for (const b of builds) {
-        if (b.type === '塔') this.towers.add(b, -0.28)
+        if (b.type === '工厂') this.factories.add(b, -0.25)
+        else if (b.type === '塔') this.towers.add(b, -0.28)
         else for (const span of wallSpans(b, sites)) this.walls.add(b, span.yaw, span.scale)
       }
     }
+    this.previewFactory.begin(1)
     this.previewTower.begin(1)
     this.previewWall.begin(8)
     if (preview) {
-      const ghost = preview.type === '塔' ? this.previewTower : this.previewWall
+      const ghost =
+        preview.type === '工厂'
+          ? this.previewFactory
+          : preview.type === '塔'
+            ? this.previewTower
+            : this.previewWall
       ghost.tint(preview.valid)
-      if (preview.type === '塔') ghost.add(preview, -0.28)
+      if (preview.type !== '墙') ghost.add(preview, -0.28)
       else for (const span of wallSpans(preview, builds)) ghost.add(preview, span.yaw, span.scale)
     }
   }

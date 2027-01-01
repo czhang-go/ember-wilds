@@ -66,6 +66,8 @@ for (const type of ['木', '矿'] as const)
     assert.equal(nodes[0].hp, 0)
     assert.deepEqual(bag.slice(0, 2), type === '木' ? [16, 8] : [12, 12])
     g.input.keys.e = false
+    // Keep the incoming wolves away from the resource while it regrows.
+    Object.assign(p, { x: -1500, y: -1200 })
     run(g, 66)
     assert.equal(nodes[0].hp, 3)
   })
@@ -150,6 +152,8 @@ test('lake blocks walking but allows amphibious vehicles', () => {
 test('raid timing, boss drop, hatching and companion commands', () => {
   const g = emptyArena()
   assert.equal(g.read().nextRaid, 2 * DAY_SECONDS)
+  g.read().base.hp = g.read().base.max = 100000
+  g.read().p.hp = g.read().p.max = 100000
   run(g, 240.02)
   assert.equal(g.read().round, 1)
   g.challenge()
@@ -325,6 +329,8 @@ test('robot tools and firing effects follow actual jobs, not player aim', () => 
   buy(g, '采集机器人')
   buy(g, '战斗机器人')
   const worker = g.read().helpers.find((o) => o.type === '采')!
+  g.plan('工厂')
+  g.place({ x: worker.x, y: worker.y })
   const guard = g.read().helpers.find((o) => o.type === '战')!
   const tree = g.ecs.world.add({ x: worker.x + 60, y: worker.y, hp: 1, type: '木', size: 1, regrow: 0 })
   g.enemy(guard.x + 160, guard.y)

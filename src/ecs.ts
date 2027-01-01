@@ -15,7 +15,7 @@ export type Cast = {
   duration: number
   ally?: Mob
 }
-export type Structure = '墙' | '塔'
+export type Structure = '墙' | '塔' | '工厂'
 export type Preview = Point & { type: Structure; valid: boolean; affordable: boolean }
 export type Species = '焰尾狐' | '青羽灵' | '紫角兽'
 export type Ally = Species | '采' | '战'
@@ -56,6 +56,11 @@ export type Entity = Point &
     size?: number
     regrow?: number
     building?: true
+    siteId?: number
+    tower?: number
+    cargo?: '木' | '矿'
+    valley?: boolean
+    attackScale?: number
     owner?: number
     companion?: true
     follow?: boolean

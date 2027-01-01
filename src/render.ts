@@ -3,6 +3,7 @@ import type { SkillAim } from './skillStick'
 import { bossMagic } from './views/bossMagic'
 import { bosses, bossType, wildBoss, bossTypes } from './bosses'
 import { ordnance } from './views/ordnance'
+import { towers, towerName } from './towers'
 import { mapTargets } from './views/atlas'
 import { dens, ranks, denScale, relics, timeLeft, dropLife } from './hunts'
 import { en, tr } from './i18n'
@@ -507,7 +508,21 @@ export function draw(
     poly('#172b28', x - 9, y - 9, x + 9, y - 9, x, y + 3)
     poly('#ffdc70', x - 6, y - 7, x + 6, y - 7, x, y)
   }
+  for (const bot of helpers)
+    if (bot.cargo && bot.hp > 0) {
+      const a = project(bot, p, 68)
+      rect(a.x - 17, a.y - 9, 34, 18, '#10262ddd', 6)
+      label((en ? (bot.cargo === '木' ? 'W' : 'Ore') : bot.cargo) + ' 4', a.x, a.y, 11, gold)
+    }
   for (let o of [...mobs, ...builds]) {
+    if (Math.abs(o.x - p.x) * zoom > W / 2 + 85) continue
+    if (o.tower !== undefined || o.type === '工厂') {
+      const a = project(o, p, o.type === '工厂' ? 108 : 172)
+      const name = o.tower === undefined ? tr('工厂') : towerName(o.tower, en)
+      const w = textWidth(name, 11) + 14
+      rect(a.x - w / 2, a.y - 10, w, 19, '#10262dee', 6)
+      label(name, a.x, a.y, 11, o.tower === undefined ? gold : towers[o.tower].color)
+    }
     let a = screen(o)
     if (o.leader && o.den !== undefined) {
       const d = dens[o.den],
@@ -529,6 +544,9 @@ export function draw(
   rect(0, 0, W, H, shade)
   let night = Math.max(0, -Math.sin((time / DAY_SECONDS) * tau))
   rect(0, 0, W, H, 'rgba(10,20,68,' + night * 0.42 + ')')
+  const hearth = project(base, p, 98)
+  bar(hearth.x - 28, hearth.y, 56, 6, base.hp / base.max, '#ffc35a')
+  at(hearth.x, hearth.y - 1, 0.43, flame)
   glow(origin.x, origin.y - 18 * zoom, 165 * zoom, '#ffac3738')
   if (patrolTrial) {
     const r = drone.radius * zoom
@@ -691,9 +709,27 @@ export function draw(
       const dx = b.x - a.x,
         dy = b.y - 20 * zoom - start
       const u = clamp(1 - f.life / 0.14, 0, 1)
+      if (f.color === towers[1].color) {
+        for (let j = 0; j < 6; j++)
+          line(
+            a.x + (dx * j) / 6 + (j % 2) * 9,
+            start + (dy * j) / 6,
+            a.x + (dx * (j + 1)) / 6 + ((j + 1) % 2) * 9,
+            start + (dy * (j + 1)) / 6,
+            f.color,
+            3,
+          )
+      }
+      if (f.color === towers[2].color && u > 0.5) glow(b.x, b.y, 120 * zoom * (u - 0.5) * 2, '#ff9435cc')
       at(a.x + dx * u, start + dy * u, zoom, () => {
         c.rotate(Math.atan2(dy, dx))
-        line(-30, 0, 0, 0, '#fff0a4', 2.8)
+        line(-30, 0, 0, 0, f.color, 4)
+        if (f.color === towers[2].color) {
+          c.fillStyle = f.color
+          c.beginPath()
+          c.arc(0, 0, 10, 0, tau)
+          c.fill()
+        }
         poly('#fffbe6', 6, 0, -4, -4, -4, 4)
       })
     } else line(a.x, a.y - 22 * zoom, b.x, b.y - 20 * zoom, f.color, 3 * zoom)
@@ -976,6 +1012,21 @@ function icon(type: string, x: number, y: number, p: Player, riding: boolean, s 
       )
     if (type === '车') at(-2, mode ? 16 : 11, mode ? 0.4 : 0.5, () => machine({ mode }))
   })
+}
+export function towerAt({ builds, p }: Snapshot) {
+  let selected,
+    best = Infinity
+  for (const b of builds) {
+    if (b.type !== '塔' || b.hp <= 0) continue
+    const bottom = project(b, p),
+      top = project(b, p, 145)
+    const d = Math.hypot(mouse.x - bottom.x, mouse.y - clamp(mouse.y, top.y, bottom.y))
+    if (d < Math.max(18, 32 * zoom) && d < best) {
+      best = d
+      selected = b
+    }
+  }
+  return selected
 }
 function locationName(p: Point) {
   return tr(sites.find((site) => dist(p, site) < 150)?.name ?? district(p.x, p.y))
@@ -1291,7 +1342,7 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean, aim?: SkillAi
   bar(tx, y + 20, tw, 7, p.hp / p.max, '#ed7955')
   bar(tx, y + 28, tw, 5, p.mana / 100, '#4abaff')
   bar(tx, y + 34, tw, 2, p.xp / xpRequired(p.lv), '#75e5bd')
-  label(en ? 'Fire' : '营火', tx, y + 41, 10, cream, 'left')
+  at(tx + 10, y + 48, 0.32, flame)
   bar(tx + 26, y + 38, tw - 26, 7, base.hp / base.max, '#ffbb51')
   panel(dayX, y, calendar, 51, 12)
   label(

@@ -1,3 +1,4 @@
+import { towers } from './towers'
 import { weaponName, weaponHit, forge, forged, type Weapon } from './weapons'
 import {
   dens,
@@ -165,6 +166,9 @@ export function createGame(rollLoot: () => number = Math.random) {
       if (m.leader && !wildBoss(type)) m.max = m.hp = Math.round(m.hp * ranks[den.tier].hp)
     })
   }
+  let nextValley = 0,
+    nextNight = 0
+  let serial = 0
   const party: Player[] = []
   const guests = new Map<number, ReturnType<typeof guestSeat>>()
   function makePlayer(hero: Hero, seat: number) {
@@ -313,6 +317,8 @@ export function createGame(rollLoot: () => number = Math.random) {
     egg = won = over = false
     driver = null
     time = round = kills = 0
+    nextValley = 12
+    nextNight = DAY_SECONDS / 2
     nextRaid = RAID_TIMES[0]
     ttl = 0
     looted.clear()
@@ -486,7 +492,8 @@ export function createGame(rollLoot: () => number = Math.random) {
   function harvest(o: Resource, a: Entity) {
     if (a !== p) a.action = { x: o.x, y: o.y, at: time, wood: o.type === '木' }
     if (--o.hp === 0) {
-      p.bag[o.type === '木' ? 0 : 1] += 4
+      if (a.harvester) a.cargo = o.type === '木' ? '木' : '矿'
+      else p.bag[o.type === '木' ? 0 : 1] += 4
       o.regrow = o.crystal ? 3 * DAY_SECONDS : 65
       if (o.crystal) {
         p.bag[crystalSlot]++
@@ -743,7 +750,7 @@ export function createGame(rollLoot: () => number = Math.random) {
       p.spines.push({
         ...pos(m.x, m.y),
         angle: angle + offset,
-        damage: boss?.hit ?? (offset ? 6 : attacks.棘兽.spine),
+        damage: Math.round((boss?.hit ?? (offset ? 6 : attacks.棘兽.spine)) * (m.attackScale ?? 1)),
         color: boss ? parseInt(boss.color.slice(1), 16) : undefined,
         life: 1.45,
         z,
@@ -784,10 +791,42 @@ export function createGame(rollLoot: () => number = Math.random) {
       return (s.life -= dt) > 0
     })
   }
+  // Keep a single open east-west lane. Night attacks come from the other approaches too.
+  function invasion() {
+    if (time < nextNight && time < nextValley) return
+    const level = day() - 1
+    function spawn(x: number, y: number, ranged: boolean, valley: boolean) {
+      const m = enemy(x, y, ranged ? '棘兽' : '兽', true)
+      m.valley = valley
+      m.attackScale = 1 + level * 0.045
+      m.hp = m.max = Math.round((valley ? 32 : 36) + level * 4)
+    }
+    if (time >= nextValley) {
+      nextValley = time + Math.max(3, 13 - level * 0.42)
+      if (mobs.filter((m) => m.valley).length < 48) spawn(3930, rand() * 40 - 30, rand() < 0.22, true)
+    }
+    if (time >= nextNight) {
+      nextNight = (Math.floor(time / DAY_SECONDS) + 1.5) * DAY_SECONDS
+      if (time % DAY_SECONDS < DAY_SECONDS / 2) return
+      const count = 4 + Math.floor(level * 0.65) + 2 * (party.length - 1)
+      for (let i = 0; i < count; i++) {
+        const lane = i % 3,
+          spread = Math.floor(i / 3) * 50
+        spawn(
+          lane === 0 ? -830 - spread : lane === 1 ? 850 + spread : -135,
+          lane === 2 ? 830 + spread : i * 3,
+          i % 4 === 3,
+          false,
+        )
+      }
+      say('夜袭！' + count + ' 只妖兽正扑向营火', 'Night raid! ' + count + ' beasts are coming!')
+    }
+  }
   function environmentSystem(dt: number) {
     time += dt
     ttl -= dt
     if (time >= nextRaid) raid()
+    invasion()
     for (let id = 0; id < respawns.length; id++) {
       if (respawns[id] && time >= respawns[id] && !party.some((o) => dist(o, dens[id]) < 150))
         spawnDen(id)
@@ -1080,6 +1119,7 @@ export function createGame(rollLoot: () => number = Math.random) {
         y: o.y,
         type: placing,
         building: true,
+        siteId: ++serial,
         owner: p.seat,
         cd: 0,
         hp,
@@ -1089,6 +1129,33 @@ export function createGame(rollLoot: () => number = Math.random) {
       placing = null
       say('建造完成')
     }
+  }
+  function upgrade(siteId: number, index: number) {
+    const site = builds.find((b) => b.siteId === siteId)
+    const spec = towers[index]
+    if (
+      over ||
+      !alive(p) ||
+      !site ||
+      !alive(site) ||
+      site.type !== '塔' ||
+      site.tower !== undefined ||
+      !Number.isInteger(index) ||
+      !spec ||
+      !pay(spec.cost)
+    )
+      return false
+    site.tower = index
+    site.max += 64
+    site.hp += 64
+    site.defense = {
+      damage: spec.damage,
+      interval: spec.interval,
+      range: towerRange(site) + spec.extra,
+      splash: index === 2 ? 40 : 0,
+    }
+    say(spec.name + ' 已完成', spec.en + ' ready')
+    return true
   }
   function park(o: Tank) {
     Object.assign(o, garagePad)
@@ -1252,12 +1319,14 @@ export function createGame(rollLoot: () => number = Math.random) {
       base.hp >= base.max,
     )
     for (const type of ['采', '战'] as const) {
-      const count = helpers.filter((o) => o.type === type).length
+      const count = helpers.filter((o) => o.type === type && o.owner === p.seat).length
       recipe(
         type === '采' ? '采集机器人' : '战斗机器人',
         robotCost(type, count),
         (type === '采'
-          ? tr('自动采集木材和普通矿石')
+          ? en
+            ? 'Bring wood and ore to a factory'
+            : '运回工厂后入账，请先建工厂'
           : en
             ? `Guards ${drone.radius / 10} m · Hits for ${drone.damage} every ${drone.interval}s`
             : drone.radius / 10 + ' 米内巡逻 · ' + drone.damage + ' 伤害 / ' + drone.interval + ' 秒') +
@@ -1549,6 +1618,7 @@ export function createGame(rollLoot: () => number = Math.random) {
     enemy,
     update,
     plan,
+    upgrade,
     place,
     valid,
     preview,

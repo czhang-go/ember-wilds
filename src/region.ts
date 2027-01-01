@@ -520,5 +520,5 @@ export function resources() {
       placed++
     }
   }
-  return nodes
+  return nodes.filter((n) => n.x < 340 || Math.abs(n.y) > 105 || n.crystal)
 }

@@ -1,3 +1,4 @@
+import { towers, towerName } from './towers'
 import { weaponName, weaponHit, type Weapon } from './weapons'
 import { gearPanel } from './gear'
 import { bosses, bossTypes } from './bosses'
@@ -21,6 +22,7 @@ import {
   pointer,
   buttonAtPointer,
   overWorkshop,
+  towerAt,
   zoomForTrial,
   prepareWorld,
   type LoadStep,
@@ -38,7 +40,7 @@ const game = { ...local }
 const query = new URLSearchParams(location.search)
 const load = Number(query.get('stress'))
 const stress = [50, 200, 500].includes(load) ? load : 0
-let active = !!stress,
+let active = !!stress || query.get('trial') === 'valley',
   speed = 1,
   clock = 0
 function setup() {
@@ -49,11 +51,13 @@ function setup() {
       zoomForTrial(
         bossTypes.some((b) => bosses[b].trial === trial)
           ? 1.96
-          : trial === 'skills'
-            ? 1.25
-            : tours.has(trial ?? '')
-              ? 1.48
-              : 2.3,
+          : trial === 'valley'
+            ? 1
+            : trial === 'skills'
+              ? 1.25
+              : tours.has(trial ?? '')
+                ? 1.48
+                : 2.3,
       )
   }
 }
@@ -63,7 +67,7 @@ const { input } = game
 const dlg = document.querySelector('dialog')!
 const el = (id: string) => document.getElementById(id)!
 const touch = mobile
-  ? touchControls(game, act, () => {
+  ? touchControls(game, act, inspectTower, () => {
       active = true
     })
   : null
@@ -138,6 +142,14 @@ function paintMap() {
   el('hunt-info').innerHTML = huntInfo(state, tracked)
   lastMap = performance.now()
 }
+let inspected = 0
+function inspectTower() {
+  const b = towerAt(game.read())
+  if (!b?.siteId) return false
+  inspected = b.siteId
+  menu('tower')
+  return true
+}
 function menu(page = 'craft', selected?: Hero) {
   touch?.reset()
   const { p, base, pet, over, kills, egg, round, tank } = game.read()
@@ -181,6 +193,37 @@ function menu(page = 'craft', selected?: Hero) {
     b.onclick = fn
     box.append(b)
     return b
+  }
+  if (page === 'tower' && !over) {
+    const site = game.read().builds.find((b) => b.siteId === inspected)
+    if (!site?.defense) {
+      dlg.close()
+      return
+    }
+    const stats = (damage: number, interval: number, range: number) =>
+      damage + (en ? ' damage / ' : ' 伤害 / ') + interval + 's · ' + range / 10 + 'm'
+    const w = site.defense
+    title(
+      site.tower === undefined ? '升级箭塔' : towerName(site.tower, en),
+      '<small>' + stats(w.damage, w.interval, w.range) + '</small><p>' + inventory + '</p>',
+    )
+    if (site.tower === undefined)
+      towers.forEach((spec, i) =>
+        btn(
+          towerName(i, en),
+          costLine(spec.cost) +
+            '<br>' +
+            (en ? spec.help : spec.tip) +
+            ' · ' +
+            stats(spec.damage, spec.interval, w.range + spec.extra),
+          () => {
+            game.upgrade(inspected, i)
+            dlg.close()
+          },
+          !affordable(spec.cost),
+        ),
+      )
+    return
   }
   if (page === 'gear' && !over) {
     title('装备', gearPanel(p, game.read().riding))
@@ -254,7 +297,7 @@ function menu(page = 'craft', selected?: Hero) {
       tracked = -1
       game.start()
       setup()
-      active = !!stress
+      active = !!stress || query.get('trial') === 'valley'
       speed = 1
       initial = !stress && !query.get('trial')
       if (initial) menu('heroes')
@@ -267,7 +310,7 @@ function menu(page = 'craft', selected?: Hero) {
     title(
       en ? 'Twin Woods · North ↑' : '双桥林地　北 ↑',
       `<canvas id="atlas" width="1080" height="840" style="position:static;width:100%;height:auto;border-radius:10px;cursor:pointer"></canvas>
-      <small><span id="hunt-info"></span>${en ? 'Gold dot · You　Red · Raids　Blue · Ore　Purple · Gems<br>✦ Walk up to get loot. Chests opened ' : '金点是你，红点是来袭敌人，青色菱形是矿石，紫色菱形是星晶。<br>✦ 靠近拾取战利品或开启补给箱　已开 '}${state.looted.size} / ${sites.length}</small>`,
+      <small><span id="hunt-info"></span>${en ? 'Gold · You　Blue P · Friends　Red · Raids　Blue · Ore　Purple · Gems<br>✦ Walk up to get loot. Chests opened ' : '金点是你，蓝色 P 是队友，红点是来袭敌人，青色菱形是矿石，紫色菱形是星晶。<br>✦ 靠近拾取战利品或开启补给箱　已开 '}${state.looted.size} / ${sites.length}</small>`,
     )
     const map = el('atlas') as HTMLCanvasElement
     map.onclick = (e) => {
@@ -329,7 +372,13 @@ function menu(page = 'craft', selected?: Hero) {
         ? englishHelp(mobile)
         : mobile
           ? `<p>左手拖摇杆移动，右手长按攻击自动锁敌，也可以轻点目标。点左上角头像查看主角，按住技能拖动瞄准，松手施放，拖远取消。轻点指向技能也能再点地面施放。可切换远近武器，吃肉恢复生命。</p><p>停下后点附近的树木、矿石或采集按钮，自动采完一处。移动或再点一次可停止。点箭塔或木墙，拖动选址，点建造确认。木材充足时可以继续铺墙。</p><p>点工坊可制造机器人、购买装备和维修。靠近战车点驾驶，上岸后才能下车。受袭时退到树石后可挡住红刺。</p><p>守住营火，第 3、11、21 天抵御兽群，第 30 天挑战首领。${room.connected ? '' : '菜单打开时暂停，'}刷新会重新开始。</p>`
-          : `<p>守住营火，活到第 30 天并击败裂角兽王。${room.connected ? '营火生命耗尽即失败。' : '角色或营火生命耗尽即失败。'}正常速度下每天 2 分钟，昼夜连续推进${room.connected ? '' : '，菜单中暂停'}。</p><p>紫色棘兽会发射红刺。躲到树干或岩石后方，或横向移动闪避。树石也能挡住你的弩箭。按 M 查看地图，按 P 开关性能面板。沿黄土坡登上高地，平坦高地上的箭塔射程从 280 提升到 360。两栖机甲可过湖。滚轮调整视野。WASD 移动，靠近树木或矿石，停下并按住 E，自动用斧头伐木或用矿镐采矿。移动或松开 E 会中断采集。按 V 查看主角，Z、X、C 施放技能，指向技能左键确认，右键取消。按空格普攻，长按连续攻击。R 切换近战和远程，鼠标按住指定方向或目标。打鹿得肉，按 Q 吃肉。击杀野兽得金币与经验。</p><p>1 箭塔，2 木墙，点击附近空地放置，右键取消。靠近已有木墙时可自动接合，虚线圈表示箭塔射程。点击营火北侧的工坊或按 B 打开工坊，可远程建造、购买或维修。靠近坦克按 F 上下车。机甲特性随攻击或移动自动生效。</p><p>第 3、11、21 天迎战兽群，留意屏幕边缘红色方向标。首领倒下后按 B 孵蛋。刷新会重新开始。</p>`,
+          : `<p>守住营火，活到第 30 天并击败裂角兽王。${room.connected ? '营火生命耗尽即失败。' : '阵亡后 60 秒复活，营火熄灭即失败。'}正常速度下每天 2 分钟，昼夜连续推进${room.connected ? '' : '，菜单中暂停'}。</p><p>紫色棘兽会发射红刺。躲到树干或岩石后方，或横向移动闪避。树石也能挡住你的弩箭。按 M 查看地图，按 P 开关性能面板。沿黄土坡登上高地，平坦高地上的箭塔射程从 280 提升到 360。两栖机甲可过湖。滚轮调整视野。WASD 移动，靠近树木或矿石，停下并按住 E，自动用斧头伐木或用矿镐采矿。移动或松开 E 会中断采集。按 V 查看主角，Z、X、C 施放技能，指向技能左键确认，右键取消。按空格普攻，长按连续攻击。R 切换近战和远程，鼠标按住指定方向或目标。打鹿得肉，按 Q 吃肉。击杀野兽得金币与经验。</p><p>1 箭塔，2 木墙，点击附近空地放置，右键取消。靠近已有木墙时可自动接合，虚线圈表示箭塔射程。点击营火北侧的工坊或按 B 打开工坊，可远程建造、购买或维修。靠近坦克按 F 上下车。机甲特性随攻击或移动自动生效。</p><p>第 3、11、21 天迎战兽群，留意屏幕边缘红色方向标。首领倒下后按 B 孵蛋。刷新会重新开始。</p>`,
+    )
+    el('info').insertAdjacentHTML(
+      'afterbegin',
+      en
+        ? '<p>Blue bar = mana. Stay within 16.5 m of the fire to fill it faster. Build a factory in the shop so bots can bring back wood and ore. Tap a tower to upgrade it. Guard the east road and watch out at night. <a href="?trial=valley&lang=en" target="_blank" rel="noopener">Try Beast Valley ↗</a></p>'
+        : '<p>蓝条是魔法，营火周围 16.5 米内恢复加快。工坊可建工厂，机器人送回后物资入账。点击箭塔升级。东边妖兽山谷持续来敌，每晚还有夜袭。<a href="?trial=valley&lang=zh" target="_blank" rel="noopener">试守妖兽山谷 ↗</a></p>',
     )
     if (!stress && !query.get('trial')) {
       const teamButton = btn(
@@ -522,10 +571,15 @@ function menu(page = 'craft', selected?: Hero) {
       item.disabled,
     )
   }
-  for (let t of ['塔', '墙'] as const)
+  for (let t of ['工厂', '塔', '墙'] as const)
     btn(
-      t === '塔' ? '建造箭塔' : '建造木墙',
-      costLine(costs[t]) + tr(t === '塔' ? '自动射击' : '阻挡敌人'),
+      t === '工厂' ? '建造工厂' : t === '塔' ? '建造箭塔' : '建造木墙',
+      costLine(costs[t]) +
+        (t === '工厂'
+          ? en
+            ? 'Robots drop off wood and ore'
+            : '接收机器人运回的木材和矿石'
+          : tr(t === '塔' ? '自动射击' : '阻挡敌人')),
       () => {
         dlg.close()
         plan(t)
@@ -653,6 +707,7 @@ if (!touch) {
       if (k === 'e' || k === ' ') input.keys[k] = true
       return
     }
+    if (game.read().p.targeting === null && !game.read().placing && inspectTower()) return
     if (game.read().p.targeting === null && !game.read().placing && overWorkshop()) {
       act('b')
       return

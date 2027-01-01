@@ -3,7 +3,7 @@ export const materials = ['木材', '矿石', '金币', '鲜肉', '星晶'] as c
 export const symbols = ['木', '矿', '金', '肉', '晶'] as const
 export const crystalSlot = materials.indexOf('星晶')
 export const price = (wood: number, ore = 0, gold = 0, crystals = 0) => [wood, ore, gold, 0, crystals]
-export const costs = { 墙: price(3), 塔: price(20, 12, 6) }
+export const costs = { 墙: price(3), 塔: price(20, 12, 6), 工厂: price(14, 10, 4) }
 export const vehicleCosts = [
   price(36, 48, 36, 3), // tank
   price(32, 64, 54, 5), // artillery

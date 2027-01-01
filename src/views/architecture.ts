@@ -91,6 +91,19 @@ export function workshopModel() {
   return s.geometry()
 }
 
+export function factoryModel() {
+  const s = new Sculpt()
+  s.block(iron, 0, 5, 0, 76, 10, 64).block(0xb6542a, 0, 27, 0, 66, 38, 52)
+  for (const k of sides) {
+    s.block(iron, k * 29, 30, 26, 5, 44, 6)
+    s.block(0x285569, k * 16, 51, 0, 35, 6, 61, 0, 0, k * 0.19)
+    s.rod(iron, v(k * 20, 40, -12), v(k * 20, 90, -12), 8, 6, 10)
+    for (const y of [70, 83]) s.rod(brass, v(k * 20, y, -12), v(k * 20, y + 5, -12), 7, 7, 10)
+  }
+  s.block(0x172936, 0, 22, 27, 38, 26, 3).block(0x79ffe8, 0, 40, 28, 32, 4, 3)
+  for (let i = 0; i < 6; i++) s.block(i % 2 ? iron : brass, -15 + i * 6, 10, 34, 6, 3, 13)
+  return s.geometry()
+}
 export function towerModel() {
   const s = new Sculpt()
   s.hipRoof(0x615753, -4, 26, 22, 28)

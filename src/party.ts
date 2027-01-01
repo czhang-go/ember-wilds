@@ -10,7 +10,8 @@ type Command =
   | ['input', string, Point | null, boolean, Point, number?]
   | ['key', string]
   | ['attack', Point]
-  | ['build', '墙' | '塔', Point]
+  | ['build', '墙' | '塔' | '工厂', Point]
+  | ['upgrade', number, number]
   | ['skill', number, Point?]
   | ['collect', number]
   | ['hero', Hero]
@@ -77,8 +78,11 @@ export function command(game: Game, id: number, data: unknown) {
         )
           game.cast(a, point(b) ? coords(b) : undefined)
         break
+      case 'upgrade':
+        if (Number.isSafeInteger(a) && Number.isInteger(b)) game.upgrade(a, b)
+        break
       case 'build':
-        if ((a === '墙' || a === '塔') && point(b)) {
+        if ((a === '墙' || a === '塔' || a === '工厂') && point(b)) {
           game.plan(a)
           game.place(coords(b))
           game.cancel()
@@ -303,6 +307,10 @@ export function guestController(local: Game, id: number, send: (cmd: Command) =>
         state.p.targeting = null
         if (k !== 'e') send(['key', k])
       }
+    },
+    upgrade(site, index) {
+      send(['upgrade', site, index])
+      return true
     },
     equip(id) {
       if (state.riding) return false

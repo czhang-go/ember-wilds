@@ -35,6 +35,17 @@ export const tours = new Map([
 // A fresh, opt-in test drive. Use the real recipes and leave the starting inventory intact.
 export function loadTrial(game: Game, key: string | null) {
   const { p, nodes, mobs, bag, helpers } = game.read()
+  if (key === 'valley') {
+    Object.assign(p, { x: 2200, y: 0 })
+    bag.fill(180)
+    for (const x of [2140, 2200]) {
+      game.plan('塔')
+      game.place({ x, y: 205 })
+    }
+    p.x = 2070
+    for (let i = 0; i < 8; i++) game.enemy(2380 + i * 90, 20 * ((i % 3) - 1), '兽', true)
+    return true
+  }
   const boss = bossTypes.find((name) => bosses[name].trial === key)
   if (key === 'skills' || boss) {
     game.chooseHero('mage')

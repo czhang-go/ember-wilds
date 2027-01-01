@@ -9,6 +9,7 @@ import type { Snapshot } from '../simulation'
 export const mapTargets = [
   ...dens.map((den) => ({ ...den, color: ranks[den.tier].color })),
   ...sites.map((site) => ({ ...site, ...chest(site), color: '#ffda79' })),
+  { x: 2200, y: 0, color: '#ff9663', name: '妖兽山谷' },
 ]
 
 // North-up map. Draw the actual living canopy each time the player opens the atlas.
@@ -133,16 +134,22 @@ export function drawAtlas(
     if (selected || ['keep', 'sun', 'stars', 'beacon'].includes(site.kind))
       text(x, y - 235, site.name, '#ffe396', 20)
   }
+  g.save()
+  g.strokeStyle = '#ff9458'
+  g.lineWidth = 5
+  g.setLineDash([14, 10])
+  g.beginPath()
+  g.moveTo(X(3930), Y(0))
+  g.lineTo(X(230), Y(0))
+  g.stroke()
+  g.restore()
+  text(2200, -133, '妖兽山谷', '#ffca78', 30)
+  for (const b of state.builds) disc(X(b.x), Y(b.y), 5, b.type === '工厂' ? '#f9bc59' : '#91ffd7')
   text(10, -219, '机械库', '#f7eac0', 18)
   text(0, 215, '营火', '#ffcd62', 18)
   disc(X(0), Y(0), 11, '#732d17')
-  disc(X(0), Y(0), 7, '#ff7843')
+  text(0, 0, '🔥', '#ffb642', 30)
   for (const m of state.mobs) if (m.raid) disc(X(m.x), Y(m.y), 8, '#ff5f50')
-  for (const actor of state.party)
-    if (actor !== state.p && actor.hp > 0) {
-      disc(X(actor.x), Y(actor.y), 9, '#75f4fb')
-      text(actor.x, actor.y - 95, 'P' + actor.seat, '#75f4fb', 18)
-    }
   for (const [id, den] of dens.entries()) {
     const deadline = state.respawns[id]
     if (!deadline && !state.mobs.some((m) => m.den === id)) continue
@@ -185,6 +192,14 @@ export function drawAtlas(
     if (deadline) text(den.x, den.y + 182, timeLeft(deadline, state.time), '#fff4d5', 21)
   }
   for (const drop of state.drops) text(drop.x, drop.y - 110, '✦', '#fff2ae', 33)
+  for (const actor of state.party)
+    if (actor.seat !== state.p.seat) {
+      const tone = actor.hp > 0 ? '#70fffa' : '#c4cacf'
+      disc(X(actor.x), Y(actor.y), 13, '#142237')
+      disc(X(actor.x), Y(actor.y), 9, tone)
+      text(actor.x, actor.y - 150, 'P' + actor.seat + (actor.hp > 0 ? '' : ' ×'), tone, 29)
+    }
+  text(state.p.x, state.p.y + 172, (en ? 'You ' : '你 ') + 'P' + state.p.seat, '#ffe38c', 29)
   const x = X(state.p.x),
     y = Y(state.p.y)
   disc(x, y, 16, '#ffde6870')
@@ -220,6 +235,10 @@ export function huntInfo(state: Snapshot, id: number) {
         : '点兽头看掉落，点金星追踪补给。灰色兽头显示刷新时间。')
     )
   }
+  if (id === dens.length + sites.length)
+    return en
+      ? 'Beast Valley · Foes come from the east. Build towers on the hills.'
+      : '妖兽山谷 · 妖兽从东边不断来袭。占据两侧高地，点击箭塔升级。'
   if (id >= dens.length) {
     const site = sites[id - dens.length],
       prize = supplies[site.kind]

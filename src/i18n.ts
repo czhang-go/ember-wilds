@@ -1,5 +1,9 @@
 // Chinese names are also entity IDs. Translate display text only, never the IDs.
 const words: Record<string, string> = {
+  工厂: 'Factory',
+  建造工厂: 'Build factory',
+  妖兽山谷: 'Beast Valley',
+  升级箭塔: 'Upgrade tower',
   穿云枪: 'Spear',
   裂地斧: 'Axe',
   三连弩: 'Tri-bow',

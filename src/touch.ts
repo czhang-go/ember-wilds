@@ -50,7 +50,12 @@ function button(id: string, name: string, icon: Icon, cls = '') {
     '</b></button>'
   )
 }
-export function touchControls(game: Game, act: (key: string) => void, start: () => void) {
+export function touchControls(
+  game: Game,
+  act: (key: string) => void,
+  inspectTower: () => boolean,
+  start: () => void,
+) {
   const root = document.getElementById('controls')!
   const aim = skillStick(root, game, start)
   root.hidden = false
@@ -237,6 +242,7 @@ export function touchControls(game: Game, act: (key: string) => void, start: () 
       act('v')
       return
     }
+    if (inspectTower()) return
     if (!enemy && overWorkshop()) {
       act('b')
       return

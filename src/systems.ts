@@ -1,3 +1,4 @@
+import { towers } from './towers'
 import { bossAI, wildBoss } from './bosses'
 import { attacks } from './combat'
 import { scoutSystem } from './scouts'
@@ -29,14 +30,33 @@ export function unitSystems(
   const { move, travel } = nav
   const { harvest, hit, damage, beam, fireSpine } = actions
   const owner = (unit: { owner?: number }) => party.find((o) => o.seat === unit.owner) ?? p
-  function collectionSystem(dt: number, time: number) {
+  const jobs = new WeakMap<Entity, Resource>()
+  function collectionSystem(dt: number) {
     for (const b of ecs.collectors) {
       if (b.reviveAt) continue
-      const o = nearest(
-        b,
-        nodes.filter((n) => alive(n) && !n.crystal),
-      )
-      if (o && dist(b, o) > 70) travel(b, o, dt * 125, time, true)
+      if (b.cargo) {
+        const dock = nearest(
+          b,
+          builds.filter((f) => f.type === '工厂' && alive(f)),
+        )
+        if (!dock) continue
+        if (dist(b, dock) > 39) move(b, dock, dt * 150, true, 0)
+        else {
+          owner(b).bag[b.cargo === '木' ? 0 : 1] += 4
+          b.cargo = undefined
+          beam(b, dock, '#8dffc1')
+        }
+        continue
+      }
+      let o = jobs.get(b)
+      if (!o || !alive(o)) {
+        o = nearest(
+          b,
+          nodes.filter((n) => alive(n) && !n.crystal),
+        )
+        if (o) jobs.set(b, o)
+      }
+      if (o && dist(b, o) > 70) move(b, o, dt * 125, true, 0)
       else if (o && b.cd <= 0) {
         harvest(o, b)
         b.cd = b.harvester.interval
@@ -62,7 +82,7 @@ export function unitSystems(
       }
     }
   }
-  function defenseSystem() {
+  function defenseSystem(time: number) {
     for (const b of ecs.defenders) {
       if (b.reviveAt || b.cd > 0) continue
       const target = b.companion ? (b.follow === false ? base : owner(b)) : b
@@ -78,11 +98,24 @@ export function unitSystems(
         victim = m
         range = d
       }
-      if (!victim) continue
-      beam(b, victim, b.follow !== undefined ? '#ffa958' : '#8ce8fa')
+      if (!victim) {
+        b.cd = 0.12
+        continue
+      }
+      if (b.tower === 0) victim.chillUntil = Math.max(victim.chillUntil ?? 0, time + 2)
+      beam(
+        b,
+        victim,
+        b.tower !== undefined ? towers[b.tower].color : b.follow !== undefined ? '#ffa958' : '#8ce8fa',
+      )
       if (weapon.splash)
         for (const other of mobs)
-          if (other !== victim && other.type !== '鹿' && dist(other, victim) < 95)
+          if (
+            other !== victim &&
+            other.type !== '鹿' &&
+            alive(other) &&
+            dist(other, victim) < (b.tower === 2 ? 120 : 95)
+          )
             hit(other, weapon.splash, 'ally', b.owner)
       hit(victim, weapon.damage, 'ally', b.owner)
       b.cd = weapon.interval
@@ -151,7 +184,7 @@ export function unitSystems(
       }
       m.facing = undefined
       const wall = nearest(m, builds, 64)
-      if (wall) t = wall
+      if (wall && Math.abs(height(m.x, m.y) - height(wall.x, wall.y)) <= 25) t = wall
       if (!t) {
         travel(m, m.home, step * 68, time)
         continue
@@ -174,7 +207,7 @@ export function unitSystems(
         const attack = boss ? attacks.王 : ranged ? attacks.棘兽 : attacks.兽
         m.cd = attack.interval
         beam(m, t, '#ff715d')
-        damage(t, attack.melee)
+        damage(t, Math.round(attack.melee * (m.attackScale ?? 1)))
       }
     }
   }
@@ -186,11 +219,11 @@ export function unitSystems(
         Object.assign(h, pos(owner(h).x, owner(h).y))
       }
     for (const o of ecs.cooldowns) o.cd -= dt
-    collectionSystem(dt, time)
+    collectionSystem(dt)
     followSystem(dt, time)
     healingSystem(dt)
     patrol(dt, time)
-    defenseSystem()
+    defenseSystem(time)
     enemySystem(dt, time)
   }
 }
