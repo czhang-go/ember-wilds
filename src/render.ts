@@ -1,3 +1,4 @@
+import { objectives, protectedCamp, storyText } from './story'
 import { levels } from './voice'
 import { beginBursts, burstAt } from './views/bursts'
 import { playerTag } from './playerName'
@@ -631,7 +632,48 @@ export function draw(
     cameraLift,
     arenaCamera,
     state.visit?.den ? (state.visit.layout ?? 0) : undefined,
+    state.visit ? undefined : state.story,
   )
+  if (!state.visit && !arena) {
+    const { story } = state
+    const q = story.active
+    const tone = '#78ffdb'
+    if (protectedCamp(story, time)) {
+      at(origin.x, origin.y, zoom, () => {
+        glow(0, 0, 138, '#42edcf40')
+        c.strokeStyle = tone
+        c.setLineDash([18, 10])
+        c.lineDashOffset = clock * 15
+        c.lineWidth = 3
+        c.beginPath()
+        c.ellipse(0, 0, 120, 120 * Y, 0, 0, tau)
+        c.stroke()
+      })
+    }
+    const npc = story.engineer ?? q?.npc
+    if (npc) {
+      const a = screen(npc)
+      label(en ? 'Builder' : '工程师', a.x, a.y - 64 * zoom, 12, tone)
+    }
+    if (q) {
+      for (const o of q.npc ? [q.npc] : q.points) {
+        const a = screen(o)
+        if (a.x < -120 || a.y < -120 || a.x > W + 120 || a.y > H + 150) continue
+        at(a.x, a.y, zoom, () => {
+          const r = q.kind === 'beacon' ? 110 : 48
+          c.strokeStyle = tone
+          c.lineWidth = 3
+          c.beginPath()
+          c.ellipse(0, 0, r, r * Y, 0, 0, tau)
+          c.stroke()
+          const y = (q.kind === 'relic' || q.kind === 'ember' ? -81 : -113) + 5 * Math.sin(clock * 3)
+          glow(0, y, 53, '#4afbdab0')
+          poly(tone, 0, y - 23, 17, y, 0, y + 23, -17, y)
+          label('!', 0, y, 24, '#073844')
+        })
+      }
+    }
+  }
   for (const gate of state.gates) {
     const a = screen(gate)
     if (a.x < -75 || a.y < -75 || a.x > W + 75 || a.y > H + 120) continue
@@ -1378,6 +1420,24 @@ export function draw(
     }
   } else if (mobile) phoneHUD(state, speed, active, aim)
   else hud(state, speed, active)
+  if (!state.visit && !arena && protectedCamp(state.story, time)) {
+    const q = state.story.active
+    const goal = q && nearest(p, objectives(q, p, base))
+    const message = storyText(state.story, time, en, false, p.seat)
+    const size = mobile ? 12 : 15
+    const width = textWidth(message, size) + 54
+    const y = mobile ? safe.top + (safe.right - safe.left < 648 ? 120 : 79) : 110
+    panel((W - width) / 2, y - 14, width, 28, 14, '#67ffcc')
+    label(message, W / 2 + 11, y, size, '#95ffda')
+    if (goal) {
+      const a = screen(goal),
+        h = screen(p)
+      at((W - width) / 2 + 18, y, 1, () => {
+        c.rotate(Math.atan2(a.y - h.y, a.x - h.x))
+        poly('#67ffcc', 10, 0, -7, -7, -4, 0, -7, 7)
+      })
+    } else label('✦', (W - width) / 2 + 18, y, 15, gold)
+  }
   if (state.paused) {
     panel(W / 2 - 106, H / 2 - 21, 212, 42)
     label(en ? 'Paused by host' : '主机已暂停游戏', W / 2, H / 2, 16, gold)
@@ -1548,6 +1608,7 @@ export function towerAt({ builds, p }: Snapshot) {
   return selected
 }
 function raidStatus(state: Snapshot) {
+  if (protectedCamp(state.story, state.time)) return en ? 'Camp hidden' : '营地隐身中'
   const untilNight = DAY_SECONDS / 2 - (state.time % DAY_SECONDS)
   if (untilNight > 0) return (en ? 'Night in ' : '夜袭倒计时 ') + Math.ceil(untilNight) + 's'
   let attackers = 0
@@ -1678,7 +1739,7 @@ function hud(state: Snapshot, speed: number, active: boolean) {
   label(
     won
       ? '首领已击败 · 自由探索'
-      : round === 4 || state.nextRaid - state.time > 30
+      : protectedCamp(state.story, state.time) || round === 4 || state.nextRaid - state.time > 30
         ? raidStatus(state)
         : en
           ? `Wave ${round + 1} in ${raidTimer}`
@@ -1894,7 +1955,7 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean, aim?: SkillAi
   label(
     won
       ? locationName(p)
-      : round === 4 || state.nextRaid - state.time > 30
+      : protectedCamp(state.story, state.time) || round === 4 || state.nextRaid - state.time > 30
         ? raidStatus(state)
         : (en ? 'Wave ' : '兽群 ') + raidTimer,
     dayMid,

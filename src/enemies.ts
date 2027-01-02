@@ -159,7 +159,7 @@ export function enemySkills(
           )
     }
   }
-  function run(m: Mob & { type: Specialist }, dt: number, time: number, p = party[0]) {
+  function run(m: Mob & { type: Specialist }, dt: number, time: number, p = party[0], ward = false) {
     m.recovery = (m.recovery ?? 0) - dt
     if (m.cast) {
       advance(m, m.cast, dt, time)
@@ -178,7 +178,8 @@ export function enemySkills(
     const playerRange = awareness(m, time, (m.luredUntil ?? 0) > time ? 550 : m.raid ? 190 : 310)
     let target: Target | null =
       !p.visit && alive(p) && dist(m, p) < playerRange ? p : m.raid ? base : null
-    if (giant) target = nearest(m, builds, 260) ?? target
+    if (ward) target = m.raid ? p : target
+    else if (giant) target = nearest(m, builds, 260) ?? target
     else target = nearest(m, builds, 63) ?? target
     if (moth) {
       const allies = mobs.filter(

@@ -162,7 +162,7 @@ export function bossAI(
     m.barrage = undefined
     m.recovery = spec.cooldown * (m.hp < m.max * 0.5 ? 0.58 : 0.88)
   }
-  return function run(m: Mob, type: Boss, p: Player, dt: number, time: number) {
+  return function run(m: Mob, type: Boss, p: Player, dt: number, time: number, ward = false) {
     if (m.barrage) {
       resolve(m, type, m.barrage, time)
       return
@@ -183,7 +183,9 @@ export function bossAI(
       rival ??
       (m.training || d <= ((m.alertedUntil ?? 0) > time ? 480 : 365)
         ? p
-        : (nearest(m, builds, 165) ?? (m.raid ? base : null)))
+        : ward
+          ? null
+          : (nearest(m, builds, 165) ?? (m.raid ? base : null)))
     if (!target) {
       m.facing = undefined
       if (dist(m, m.home) > 5) nav.travel(m, m.home, step, time)

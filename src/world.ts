@@ -1,3 +1,4 @@
+import type { Story } from './story'
 import { quality } from './quality'
 import { uploadInstances } from './views/instances'
 import { center, arenaRadius, denRadius, denThemes } from './den'
@@ -197,6 +198,7 @@ export class World {
     cameraLift = 0,
     arenaFocus?: Point,
     layout?: number,
+    story?: Story,
   ) {
     const dt = this.last < 0 ? 1 : t - this.last
     this.last = t
@@ -353,6 +355,52 @@ export class World {
     }
     this.woodland.render(nodes, p, w, h, this.pitch, focus)
     this.camp.render(base, workshop, builds, preview, t)
+    const quest = story?.active
+    const npc = story?.engineer ?? quest?.npc
+    const builder = npc ?? (quest?.kind === 'rescue' ? quest.points[0] : undefined)
+    if (quest && quest.kind !== 'hunt' && quest.kind !== 'rescue' && quest.carrier === undefined) {
+      for (const o of quest.points) {
+        this.place(o, t)
+        const lamp = quest.kind === 'beacon'
+        this.add('gem', 0x395761, 0, 6, 0, 43, 15, 43)
+        this.add('box', 0xffcc64, 0, 12, 0, 25, 4, 25)
+        if (lamp) {
+          this.add('box', 0x1c424f, 0, 28, 0, 19, 33, 19)
+          this.add('box', 0xf2af53, 0, 42, 0, 28, 5, 28)
+          this.add('cone', 0x287e83, 0, 75, 0, 43, 18, 43)
+          for (const k of [-1, 1]) this.add('box', 0xb67838, 13 * k, 54, 0, 4, 25, 4)
+        }
+        const hue = quest.kind === 'ember' ? 0xff822c : lamp ? 0xffdb73 : 0x58fff1
+        this.add(
+          'shard',
+          hue,
+          0,
+          lamp ? 56 : 34 + sin(t * 3) * 4,
+          0,
+          19,
+          lamp ? 12 + quest.held : 27,
+          19,
+        )
+      }
+    }
+    if (builder) {
+      this.place(builder, npc?.facing, 0.92)
+      const step = npc?.glide ? sin(t * 12) * 7 : 0
+      for (const k of [-1, 1]) {
+        this.add('box', 0x463534, k * 6, 7, k * step, 10, 15, 13)
+        this.add('box', 0xed9132, k * 13, 23, -k * step, 7, 18, 10)
+        this.add('box', 0x443238, k * 13, 16, -k * step, 8, 7, 10)
+      }
+      this.add('box', 0x17697a, 0, 23, 0, 21, 22, 15)
+      this.add('box', 0x854926, 0, 24, -10, 20, 19, 9)
+      this.add('box', 0xffc696, 0, 39, 0, 18, 16, 16)
+      this.add('box', 0x442d28, 0, 40, 8, 19, 6, 3)
+      for (const k of [-1, 1]) this.add('box', 0x81ffee, k * 5, 40, 10, 6, 4, 2)
+      this.add('gem', 0xffb121, 0, 47, 0, 25, 16, 24)
+      this.add('box', 0xffcc44, 0, 45, 3, 25, 3, 25)
+      this.add('box', 0xa9c3c9, 15, 26, -step + 10, 14, 8, 8)
+      this.add('box', 0x734927, 15, 18, -step + 10, 4, 18, 4)
+    }
     const visibleMobs = mobs.filter(
       (m) => Math.abs(m.x - focus.x) < w / 2 + 180 && Math.abs(m.y - focus.y) * this.pitch < h / 2 + 360,
     )

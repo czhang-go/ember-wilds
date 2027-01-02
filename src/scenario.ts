@@ -50,6 +50,10 @@ export function loadTrial(game: Game, key: string | null) {
     game.report('向右引狼，靠近牛头人后侧闪', 'Run right. Dodge as the wolves reach the bull.')
     return true
   }
+  if (key === 'story') {
+    game.raw().story.next = 0
+    return true
+  }
   if (key === 'valley') {
     Object.assign(p, { x: 2200, y: 0 })
     bag.fill(180)

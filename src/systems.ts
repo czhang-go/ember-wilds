@@ -161,7 +161,7 @@ export function unitSystems(
   }
   const king = kingTurn(ecs, base, party, damage)
   const skills = enemySkills(ecs, nav, p, base, damage, beam, party)
-  function enemySystem(dt: number, time: number) {
+  function enemySystem(dt: number, time: number, ward: boolean) {
     const living = party.filter((o) => alive(o) && !o.visit)
     const leaders = mobs.filter((o) => !o.raid && (wildBoss(o.type) || (o.leader && special(o))))
     for (let m of mobs) {
@@ -174,6 +174,7 @@ export function unitSystems(
       }
       const step = (m.rootUntil ?? 0) > time ? 0 : (m.chillUntil ?? 0) > time ? dt * 0.5 : dt
       const p = living.length === 1 ? living[0] : (nearest(m, living) ?? party[0])
+      if (ward && m.raid && !living.length) continue
       if (m.type === '鹿') {
         if (alive(p) && dist(p, m) < 140) move(m, pos(2 * m.x - p.x, 2 * m.y - p.y), dt * 95)
         continue
@@ -200,7 +201,7 @@ export function unitSystems(
           m.hp = Math.min(m.max, m.hp + dt * m.max * 0.1)
       }
       if (wildBoss(m.type)) {
-        bossTurn(m, m.type, p, dt, time)
+        bossTurn(m, m.type, p, dt, time, ward)
         continue
       }
       const distanceToPlayer = !p.visit && alive(p) ? dist(m, p) : Infinity
@@ -233,7 +234,7 @@ export function unitSystems(
         }
       }
       if (special(m)) {
-        skills.run(m, dt, time, p)
+        skills.run(m, dt, time, p, ward)
         continue
       }
       const ranged = m.type === '棘兽'
@@ -246,13 +247,14 @@ export function unitSystems(
           : m.raid
             ? base
             : null
+      if (ward && m.raid) t = p
       if (ranged && t === p && dist(m, p) <= 310) {
         m.facing = Math.atan2(p.x - m.x, p.y - m.y)
         if (m.cd <= 0) fireSpine(m, p)
         continue
       }
       m.facing = undefined
-      const wall = nearest(m, builds, 64)
+      const wall = ward ? undefined : nearest(m, builds, 64)
       if (wall && Math.abs(height(m.x, m.y) - height(wall.x, wall.y)) <= 25) t = wall
       if (!t) {
         travel(m, m.home, step * 68, time)
@@ -284,7 +286,7 @@ export function unitSystems(
       }
     }
   }
-  return function runUnits(dt: number, time: number) {
+  return function runUnits(dt: number, time: number, ward = false) {
     for (const h of helpers)
       if (h.reviveAt && h.reviveAt <= time) {
         h.hp = h.max
@@ -297,6 +299,6 @@ export function unitSystems(
     healingSystem(dt, time)
     patrol(dt, time)
     defenseSystem(time)
-    enemySystem(dt, time)
+    enemySystem(dt, time, ward)
   }
 }

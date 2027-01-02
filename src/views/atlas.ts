@@ -196,6 +196,18 @@ export function drawAtlas(
     disc(X(o.x), Y(o.y), 15, color)
     disc(X(o.x), Y(o.y), 10, '#312047')
   }
+  const q = state.story.active
+  if (q) {
+    for (const o of q.npc
+      ? [q.npc, state.base]
+      : q.carrier !== undefined
+        ? [...q.points, state.base]
+        : q.points) {
+      disc(X(o.x), Y(o.y), 21, '#073844')
+      disc(X(o.x), Y(o.y), 17, '#67ffcc')
+      text(o.x, o.y, '!', '#073844', 30)
+    }
+  }
   for (const drop of state.drops) text(drop.x, drop.y - 110, '✦', '#fff2ae', 33)
   for (const actor of state.party)
     if (actor.seat !== state.p.seat) {

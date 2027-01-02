@@ -73,11 +73,19 @@ for (const [index, t] of towers.entries())
   })
 test('east lane keeps spawning and night packs grow stronger', () => {
   const g = arena()
-  g.update(12)
+  g.update(1199)
+  assert.equal(
+    g.read().mobs.some((m) => m.valley),
+    false,
+  )
+  g.update(1)
   assert.equal(g.read().mobs.filter((m) => m.valley).length, 1)
   g.update(14)
   assert.equal(g.read().mobs.filter((m) => m.valley).length, 2)
-  g.update(34)
+})
+test('night packs grow stronger outside quests', () => {
+  const g = arena()
+  g.update(60)
   const first = g.read().mobs.filter((m) => m.raid && !m.valley)
   assert.equal(first.length, 4)
   g.update(120)

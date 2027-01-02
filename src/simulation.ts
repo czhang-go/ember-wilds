@@ -1,3 +1,4 @@
+import { DAY_SECONDS, newStory, protectedCamp, tickStory, valleyStart } from './story'
 import {
   scene,
   center,
@@ -87,7 +88,7 @@ import {
 } from './mechs'
 export { forms, weaponDelay }
 export const RESPAWN_SECONDS = 60
-export const DAY_SECONDS = 120
+export { DAY_SECONDS }
 const RAID_TIMES = [3, 11, 21, 30].map((day) => (day - 1) * DAY_SECONDS)
 export const BOSS_TIME = RAID_TIMES[3]
 export const towerRange = (o: Point) => (height(o.x, o.y) > 55 ? 360 : 280)
@@ -205,6 +206,7 @@ export function createGame(
       if (m.leader && !wildBoss(type)) m.max = m.hp = Math.round(m.hp * ranks[den.tier].hp)
     })
   }
+  let story = newStory()
   let nextValley = 0,
     nextNight = 0
   let serial = 0
@@ -375,6 +377,7 @@ export function createGame(
         else unit.owner = 1
       }
     for (const actor of party) if (actor.link?.seat === id) delete actor.link
+    if (story.active?.carrier === id) delete story.active.carrier
     world.remove(seat.p)
     party.splice(party.indexOf(seat.p), 1)
     guests.delete(id)
@@ -443,7 +446,8 @@ export function createGame(
     won = over = false
     driver = null
     time = round = kills = 0
-    nextValley = 12
+    story = newStory()
+    nextValley = valleyStart
     nextNight = DAY_SECONDS / 2
     nextRaid = RAID_TIMES[0]
     ttl = 0
@@ -633,6 +637,7 @@ export function createGame(
     showDamage(m, dealt, source)
     m.flash = 0.13
     if (m.hp > 0) return
+    if (m.eventBoss && story.active && source !== 'enemy') story.active.slain = true
     fallen.push({
       mob: m,
       age: 0,
@@ -935,6 +940,7 @@ export function createGame(
   }
   function damage(t: Entity & Health, n: number, ranged = false) {
     if (!alive(t) || ('visit' in t && t.visit)) return
+    if ((t === base || t.building) && protectedCamp(story, time)) return
     if (visitor) n = Math.ceil(n * 0.48)
     if (t === driver && tank) {
       if (!ranged && (tank.lift ?? 0) > 0.5) return
@@ -1024,6 +1030,10 @@ export function createGame(
   }
   // Keep a single open east-west lane. Night attacks come from the other approaches too.
   function invasion() {
+    if (protectedCamp(story, time)) {
+      if (time >= nextNight) nextNight = (Math.floor(time / DAY_SECONDS) + 1.5) * DAY_SECONDS
+      return
+    }
     if (time < nextNight && time < nextValley) return
     const level = day() - 1
     function spawn(x: number, y: number, ranged: boolean, valley: boolean) {
@@ -1056,8 +1066,24 @@ export function createGame(
   function environmentSystem(dt: number) {
     time += dt
     ttl -= dt
-    if (!isolated && time >= nextRaid) raid()
-    if (!isolated) invasion()
+    if (!isolated) {
+      if (time >= nextRaid) {
+        raid()
+        if (story.next < time + DAY_SECONDS) story.next = time + DAY_SECONDS + 5
+      }
+      tickStory(story, time, dt, nextRaid, {
+        party,
+        base,
+        builds,
+        mobs,
+        nav,
+        enemy,
+        remove: (m) => world.remove(m),
+        say,
+        beam,
+      })
+      invasion()
+    }
     for (let id = 0; id < respawns.length; id++) {
       if (respawns[id] && time >= respawns[id] && !party.some((o) => dist(o, dens[id]) < 150))
         spawnDen(id)
@@ -1322,7 +1348,7 @@ export function createGame(
         spells.update(dt, time)
         if (alive(p)) playerSystem(dt)
       })
-    runUnits(dt, time)
+    runUnits(dt, time, protectedCamp(story, time))
     advanceSpines(dt)
     if (isolated) {
       for (const m of mobs)
@@ -2089,6 +2115,7 @@ export function createGame(
       round,
       nextNight,
       nextValley,
+      story,
       serial,
       seed: rand.state(),
       kills,
@@ -2117,6 +2144,9 @@ export function createGame(
     if (s.resources.length !== nodes.length) throw Error('map')
     ;({ time, round, nextNight, nextValley, serial, kills, won, gates, nextOwner, tank } = s)
     nextRaid = RAID_TIMES[round] ?? Infinity
+    story = s.story ?? newStory(time)
+    if (story.active) delete story.active.carrier
+    nextValley = Math.max(nextValley, valleyStart)
     rand = randomStream(s.seed)
     Object.assign(base, s.base)
     respawns.splice(0, respawns.length, ...s.respawns)
@@ -2138,6 +2168,7 @@ export function createGame(
       hostOnly: dedicated,
       bag: p.bag,
       arena,
+      story,
       nodes: arena ? arenaNodes : nodes,
       respawns,
       drops,
@@ -2236,6 +2267,9 @@ export function createGame(
     },
     challenge: () => {
       if (round < 4) {
+        for (const m of [...mobs]) if (m.eventBoss) world.remove(m)
+        delete story.active
+        story.safeUntil = 0
         time = BOSS_TIME
         round = 3
         raid()

@@ -71,6 +71,7 @@ export type Entity = Point &
     tower?: number
     cargo?: '木' | '矿'
     valley?: boolean
+    eventBoss?: boolean
     attackScale?: number
     owner?: number
     companion?: true

@@ -1,3 +1,4 @@
+import { storyText } from './story'
 import { normalizeCode } from './roomCode'
 import { voiceUI } from './voiceUI'
 import { arenaPicker } from './arenaUI'
@@ -51,7 +52,7 @@ const game = { ...local }
 const query = new URLSearchParams(location.search)
 const load = Number(query.get('stress'))
 const stress = [50, 200, 500].includes(load) ? load : 0
-let active = !!stress || query.get('trial') === 'valley',
+let active = !!stress || ['valley', 'story'].includes(query.get('trial') ?? ''),
   speed = 1,
   clock = 0
 function setup() {
@@ -63,7 +64,7 @@ function setup() {
       zoomForTrial(
         bossTypes.some((b) => bosses[b].trial === trial)
           ? 1.96
-          : trial === 'valley' || trial === 'lure'
+          : trial === 'valley' || trial === 'lure' || trial === 'story'
             ? 1
             : trial === 'skills'
               ? 1.25
@@ -203,6 +204,7 @@ function paintMap() {
   const map = el('atlas') as HTMLCanvasElement
   const state = game.read()
   drawAtlas(map.getContext('2d')!, atlas, state, mobile, tracked)
+  el('story-info').textContent = storyText(state.story, state.time, en, true, state.p.seat)
   el('hunt-info').innerHTML = huntInfo(state, tracked)
   lastMap = performance.now()
 }
@@ -545,7 +547,7 @@ function menu(page = 'craft', selected?: Hero) {
       tracked = -1
       game.start()
       setup()
-      active = !!stress || query.get('trial') === 'valley'
+      active = !!stress || ['valley', 'story'].includes(query.get('trial') ?? '')
       speed = 1
       initial = !stress && !query.get('trial')
       if (initial) menu('heroes')
@@ -557,7 +559,7 @@ function menu(page = 'craft', selected?: Hero) {
     const state = game.read()
     title(
       en ? 'Twin Woods · North ↑' : '双桥林地　北 ↑',
-      `<canvas id="atlas" width="1080" height="840" style="position:static;width:100%;height:auto;border-radius:10px;cursor:pointer"></canvas>
+      `<div id="story-info" style="color:#84ffe0;font-size:14px"></div><canvas id="atlas" width="1080" height="840" style="position:static;width:100%;height:auto;border-radius:10px;cursor:pointer"></canvas>
       <small><span id="hunt-info"></span>${en ? '◎ Portals　Gold · You　Blue P · Friends　Red · Raids　Blue · Ore　Purple · Gems<br>✦ Walk up to get loot. Chests opened ' : '◎ 传送门，金点是你，蓝色 P 是队友，红点是来袭敌人，青色菱形是矿石，紫色菱形是星晶。<br>✦ 靠近拾取战利品或开启补给箱　已开 '}${state.looted.size} / ${sites.length}</small>`,
     )
     const map = el('atlas') as HTMLCanvasElement
