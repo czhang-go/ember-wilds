@@ -77,6 +77,10 @@ test('selected WebRTC path reports either side using a relay', async () => {
     ['r', { candidateType: 'srflx' }],
   ])
   const pc = { getStats: async () => stats } as unknown as RTCPeerConnection
+  assert.equal(await route(pc), 'mapped')
+  stats.set('r', { candidateType: 'host', address: '2001:db8::1' })
+  assert.equal(await route(pc), 'v6')
+  stats.set('r', { candidateType: 'prflx' })
   assert.equal(await route(pc), 'direct')
   stats.set('r', { candidateType: 'relay' })
   assert.equal(await route(pc), 'relay')

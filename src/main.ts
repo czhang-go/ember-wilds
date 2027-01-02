@@ -45,7 +45,7 @@ import { alive, dist } from './math'
 import { monitor } from './performance'
 import { loadScenario, loadTrial, tours } from './scenario'
 import { createRoom } from './room'
-import { lobby, partyLabel, showMetrics } from './lobby'
+import { lobby, partyLabel, showIncoming, showMetrics } from './lobby'
 const local = createGame()
 const game = { ...local }
 const query = new URLSearchParams(location.search)
@@ -1040,6 +1040,7 @@ function paint(state = game.read()) {
 }
 let downed = false
 let prev = performance.now()
+let lastIncoming = 0
 let sampled = 0,
   cycles = 0,
   totalMs = 0
@@ -1047,6 +1048,16 @@ function frame(now: number) {
   const elapsed = now - prev,
     dt = Math.min(0.06, elapsed / 1000)
   prev = now
+  if (
+    !room.dedicated &&
+    room.code &&
+    dlg.open &&
+    dlg.dataset.page === 'lobby' &&
+    now - lastIncoming > 1000
+  ) {
+    lastIncoming = now
+    showIncoming(room)
+  }
   if (room.dedicated) {
     if (room.connected && !room.paused && !game.raw().over) {
       const before = performance.now()

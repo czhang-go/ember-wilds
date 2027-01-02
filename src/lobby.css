@@ -198,9 +198,3 @@ dialog[data-page='lobby'] #info b {
   border-radius: 8px;
   background: #091c20;
 }
-#prefer-lan {
-  accent-color: #6fd7c4;
-  width: 18px;
-  height: 18px;
-  vertical-align: middle;
-}

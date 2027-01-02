@@ -1,6 +1,6 @@
 import { DAY_SECONDS } from './simulation'
 import { saveWorld, worldId, type Save } from './saves'
-import type { IceReport } from './ice'
+import type { IceReport, JoinMode } from './ice'
 import { route } from './turn'
 import { LinkMetrics } from './roomMetrics'
 import { voiceBus, prefix } from './voiceBus'
@@ -245,7 +245,7 @@ export function createRoom(local: Game, game: Game, events: Events, desktopHost 
   // Manual invitations and short codes share the same validation and gameplay protocol.
   function watch(peer: Link) {
     links.add(peer)
-    if (dedicated && peer.transport)
+    if (peer.transport)
       void route(peer.transport)
         .then((value) => {
           peer.path = value
@@ -358,6 +358,7 @@ export function createRoom(local: Game, game: Game, events: Events, desktopHost 
     if (listing || lookup || pending || upstream) throw Error('busy')
     const controller = (lookup = new AbortController())
     try {
+      latest = undefined
       const entry = await listRoom(
         controller.signal,
         (wire, hero, key) => {
@@ -416,13 +417,13 @@ export function createRoom(local: Game, game: Game, events: Events, desktopHost 
     code: string,
     hero: Hero,
     stage: (s: JoinStage) => void,
-    lan = false,
+    mode: JoinMode = 'auto',
     progress?: (report: IceReport) => void,
   ) {
     if (listing || lookup || links.size) throw Error('busy')
     const controller = (lookup = new AbortController())
     try {
-      const { wire, id } = await findRoom(code, hero, controller.signal, stage, lan, progress)
+      const { wire, id } = await findRoom(code, hero, controller.signal, stage, mode, progress)
       if (controller.signal.aborted) {
         wire.close()
         throw Error('cancel')
@@ -585,6 +586,9 @@ export function createRoom(local: Game, game: Game, events: Events, desktopHost 
     },
     get dedicated() {
       return dedicated
+    },
+    get guestPath() {
+      return upstream?.path
     },
     path(id: number) {
       return [...links].find((l) => l.id === id)?.path

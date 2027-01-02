@@ -1,5 +1,5 @@
 import { cloudRelay } from './turn'
-import { iceReport, prepareIce, type IceReport } from './ice'
+import { discovery, type JoinMode, iceReport, prepareIce, type IceReport } from './ice'
 import { answer, verify, worldId } from './saves'
 import { keepListing, retryJoin, type JoinStage } from './roomRecovery'
 import type { Peer, DataConnection } from 'peerjs'
@@ -46,9 +46,14 @@ export async function invitationServers(online: boolean): Promise<RTCIceServer[]
 export type Wire = { channel: RTCDataChannel; close: () => void; transport?: RTCPeerConnection }
 export type Listing = { code: string; readonly restoring: boolean; stop: () => void }
 
-async function register(id: string, signal: AbortSignal, lan = false) {
+async function register(id: string, signal: AbortSignal, mode: JoinMode = 'auto') {
   const { Peer, util } = await import('peerjs')
-  const iceServers = lan ? [] : servers(util.defaultConfig.iceServers, await cloudRelay())
+  const iceServers =
+    mode === 'lan'
+      ? []
+      : mode === 'public'
+        ? discovery
+        : servers(util.defaultConfig.iceServers, await cloudRelay())
   signal.throwIfAborted()
   const peer = new Peer(id, { config: { iceServers } })
   return new Promise<Peer>((resolve, reject) => {
@@ -126,7 +131,9 @@ export async function listRoom(
         conn.close()
         return
       }
-      const report = iceReport()
+      const report = iceReport(
+        conn.metadata?.mode === 'public' ? 'public' : conn.metadata?.mode === 'lan' ? 'lan' : 'auto',
+      )
       incoming?.(report)
       welcome(conn, report)
       // Only dial back the actual signalling sender, never an address supplied in metadata.
@@ -187,7 +194,7 @@ export async function findRoom(
   hero: Hero,
   signal: AbortSignal,
   stage: (s: JoinStage) => void = () => {},
-  lanFirst = false,
+  mode: JoinMode = 'auto',
   progress?: (report: IceReport) => void,
 ) {
   const target = normalizeCode(code)
@@ -195,7 +202,7 @@ export async function findRoom(
   let attempt = 0
   return retryJoin(signal, stage, () => {
     const retry = attempt++ > 0
-    const report = iceReport(lanFirst && !retry)
+    const report = iceReport(mode === 'lan' && retry ? 'auto' : mode)
     const changed = () => {
       if (!signal.aborted && attempt === (retry ? 2 : 1)) progress?.(report)
     }
@@ -216,7 +223,7 @@ async function dial(
   const peer = await register(
     'ember-guest-' + crypto.getRandomValues(new Uint32Array(4)).join('-'),
     signal,
-    report.lan,
+    report.mode,
   )
   return new Promise<{ wire: Wire; id: number }>((resolve, reject) => {
     let requested = false,
@@ -277,7 +284,7 @@ async function dial(
       label: 'camp-v4',
       serialization: 'raw',
       reliable: true,
-      metadata: { retry },
+      metadata: { retry, mode: report.mode },
     })
     if (!outgoing) return fail('service')
     watch(outgoing)
@@ -288,7 +295,7 @@ async function dial(
         if (!settled && !requested && !responded && candidate.peerConnection?.remoteDescription) {
           responded = true
           clearTimeout(timer)
-          timer = setTimeout(() => fail('timeout'), retry ? 16000 : report.lan ? 4000 : 8500)
+          timer = setTimeout(() => fail('timeout'), retry ? 16000 : report.mode === 'lan' ? 4000 : 8500)
           stage(retry ? 'reverse' : 'path')
         }
       })
@@ -347,7 +354,10 @@ async function dial(
       conn.off('data', receive)
       clear()
       peer.disconnect()
-      resolve({ wire: { channel: conn.dataChannel, close: () => peer.destroy() }, id: Number(value) })
+      resolve({
+        wire: { channel: conn.dataChannel, transport: conn.peerConnection, close: () => peer.destroy() },
+        id: Number(value),
+      })
     }
   })
 }

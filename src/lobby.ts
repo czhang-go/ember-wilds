@@ -1,4 +1,4 @@
-import type { IceReport } from './ice'
+import type { IceReport, JoinMode } from './ice'
 import { desktopHost } from './device'
 import { worlds, readSave, type Save } from './saves'
 import { normalizeCode, roomLink } from './roomCode'
@@ -10,19 +10,38 @@ import { en, tr } from './i18n'
 import './lobby.css'
 
 const t = (zh: string, eng: string) => (en ? eng : zh)
+function pathName(path?: string) {
+  if (path === 'relay') return t('中继', 'Relay')
+  if (path === 'v6') return 'IPv6 ' + t('直连', 'direct')
+  if (path === 'v4') return 'IPv4 ' + t('直连', 'direct')
+  if (path === 'mapped') return t('映射地址直连', 'Mapped direct')
+  return path ? t('直连', 'Direct') : ''
+}
 function diagnostics(r: IceReport) {
   const types = (set: Set<string>) =>
     [
-      set.has('host') ? t('本地', 'Local') : '',
-      set.has('srflx') ? t('公网', 'Public') : '',
+      set.has('host') ? t('设备地址', 'Host') : '',
+      set.has('mdns') ? 'mDNS (.local)' : '',
+      set.has('IPv4') ? 'IPv4' : '',
+      set.has('IPv6') ? 'IPv6' : '',
+      set.has('srflx') ? t('映射地址', 'Mapped') : '',
       set.has('relay') ? t('中继', 'Relay') : '',
     ]
       .filter(Boolean)
       .join(' / ') || '—'
   return [
-    r.lan ? t('同网优先', 'Same Wi-Fi') : t('自动连接', 'Auto'),
+    r.mode === 'public'
+      ? t('仅公网直连', 'Public only')
+      : r.mode === 'lan'
+        ? t('同网优先', 'Same Wi-Fi')
+        : t('自动连接', 'Auto'),
     t('本机地址类型 ', 'This device · ') + types(r.local),
     t('对方地址类型 ', 'Other device · ') + types(r.remote),
+    r.sameIPv4 === undefined
+      ? t('公网 IPv4 无法比较', 'Public IPv4 unknown')
+      : r.sameIPv4
+        ? t('公网 IPv4 相同', 'Same public IPv4')
+        : t('公网 IPv4 不同', 'Different public IPv4'),
     t('数据通道 ', 'Game link · ') +
       (r.open
         ? t('已连通', 'Open')
@@ -267,7 +286,23 @@ export function lobby(
       const log = el('small', summary())
       log.className = 'ice-log'
       input?.closest('.join-code-row')?.after(log)
-      if (reports.some((r) => r.answered && !r.open))
+      const last = reports.at(-1)!
+      const select = dlg.querySelector<HTMLSelectElement>('#join-mode')
+      if (select) select.value = reports[0].mode
+      if (last.mode === 'public' && !last.open && last.sameIPv4)
+        log.textContent +=
+          '\n' +
+          t(
+            '共享公网地址，路由器可能不支持 NAT 回环。请改用同一 Wi-Fi 优先。',
+            'Same public IP. The router may block loopback. Try same Wi-Fi first.',
+          )
+      else if (
+        last.mode === 'public' &&
+        [last.local, last.remote].some((s) => !s.has('IPv4') && !s.has('IPv6'))
+      )
+        log.textContent +=
+          '\n' + t('未发现双方可用的公网地址，请改用自动连接。', 'Missing public address. Try Auto.')
+      else if (reports.some((r) => r.answered && !r.open))
         log.textContent +=
           '\n' +
           t(
@@ -415,10 +450,17 @@ export function lobby(
       input.spellcheck = false
       input.enterKeyHint = 'go'
       const pref = el('label')
-      const lan = el('input', '', pref)
-      lan.type = 'checkbox'
-      lan.id = 'prefer-lan'
-      pref.append(t(' 同一 Wi-Fi 优先，失败后自动尝试外网', ' Try same Wi-Fi first, then online'))
+      pref.append(t('加入方式', 'Connection'))
+      const mode = el('select', '', pref)
+      mode.id = 'join-mode'
+      el('option', t('自动连接', 'Auto'), mode).value = 'auto'
+      el(
+        'option',
+        t('同一 Wi-Fi 优先，失败后自动尝试外网', 'Same Wi-Fi first, then online'),
+        mode,
+      ).value = 'lan'
+      el('option', t('仅尝试公网直连（不用中继）', 'Public direct only (no relay)'), mode).value =
+        'public'
       input.oninput = () => {
         const upper = input.value.toUpperCase()
         if (upper !== input.value) input.value = upper
@@ -456,7 +498,7 @@ export function lobby(
                 sync: t('已入队，正在同步地图…', 'Loading the map…'),
               }[phase]
             },
-            lan.checked,
+            mode.value as JoinMode,
             (report) => {
               if (!reports.includes(report)) reports.push(report)
               log.textContent = summary()
@@ -537,6 +579,10 @@ export function lobby(
     })
     panel.append(share)
     if (room.dedicated) return
+    const log = el('small')
+    log.id = 'incoming-ice'
+    log.className = 'ice-log'
+    showIncoming(room)
     button('stop-code', t('关闭房间码', 'Turn off code'), () => {
       room.unlist()
       reset()
@@ -630,6 +676,7 @@ export function lobby(
     }
   }
   if (initial && invite) warn()
+  if (room.guestPath) el('small', pathName(room.guestPath), info)
   if (room.connected) {
     const leave = button(
       'leave',
@@ -653,6 +700,13 @@ export function lobby(
   )
 }
 
+export function showIncoming(room: Room) {
+  const log = document.getElementById('incoming-ice')
+  if (!log) return
+  log.textContent = room.latest
+    ? t('最近一次加入请求', 'Last join request') + ' · ' + diagnostics(room.latest)
+    : t('等待加入请求…', 'Waiting for a player…')
+}
 export function showMetrics(room: Room, game: Game, now: number, step: number, hz: number) {
   const panel = document.getElementById('server-stats')
   if (!panel) return
@@ -706,12 +760,7 @@ export function showMetrics(room: Room, game: Game, now: number, step: number, h
     const m = room.metrics(player.seat, now)
     const path = room.path(player.seat)
     row([
-      playerTag(player) +
-        (path === 'relay'
-          ? t(' · 中继', ' · Relay')
-          : path === 'direct'
-            ? t(' · 直连', ' · Direct')
-            : ''),
+      playerTag(player) + (path ? ' · ' + pathName(path) : ''),
       String(m?.fps ?? '—'),
       String(m?.ping ?? '—'),
       String(m?.jitter ?? '—'),

@@ -45,10 +45,15 @@ export async function route(pc: RTCPeerConnection) {
     })
   const pair = selected as { localCandidateId: string; remoteCandidateId: string } | undefined
   if (!pair) return
-  const types = [
-    stats.get(pair.localCandidateId)?.candidateType,
-    stats.get(pair.remoteCandidateId)?.candidateType,
-  ]
+  const endpoints = [stats.get(pair.localCandidateId), stats.get(pair.remoteCandidateId)]
+  const types = endpoints.map((x) => x?.candidateType)
   if (types.includes('relay')) return 'relay'
-  if (types.every(Boolean)) return 'direct'
+  if (types.every(Boolean)) {
+    const address = endpoints[1]?.address ?? endpoints[1]?.ip
+    if (typeof address === 'string' && address.includes(':')) return 'v6'
+    if (types.includes('srflx')) return 'mapped'
+    if (typeof address === 'string' && address.includes('.'))
+      return address.endsWith('.local') ? 'direct' : 'v4'
+    return 'direct'
+  }
 }
