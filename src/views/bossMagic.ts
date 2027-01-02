@@ -1,3 +1,4 @@
+import { burstAt } from './bursts'
 import type { Mob, Point } from '../ecs'
 import { bosses, type Boss, type Zone } from '../bosses'
 import { tau, clamp } from '../math'
@@ -117,6 +118,13 @@ export function bossMagic(
       continue
     }
     c.globalAlpha = 1 - u
+    if (!z.inner)
+      burstAt(
+        c,
+        type === '机械皇帝' ? 'arc' : type === '牛头人' || type === '神木精' ? 'dust' : 'fire',
+        u,
+        r,
+      )
     const wave = sin(PI * Math.sqrt(u))
     if (type === '黑炎魔') {
       for (let j = 0; j < 52; j++) {

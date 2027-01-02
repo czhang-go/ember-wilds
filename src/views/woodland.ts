@@ -1,5 +1,7 @@
 import { uploadInstances } from './instances'
 import * as T from 'three'
+import { quality } from '../quality'
+import { unpackTree, type BranchMesh } from './treeMesh'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { randomStream, tau } from '../math'
 import type { Resource, Player, Point } from '../ecs'
@@ -244,20 +246,41 @@ export class WoodlandView {
   private rocks: Batch
   private crystals: Batch
   private batches: Batch[]
+  private varieties?: { trunk: Batch; leaves: Batch }[]
+  private loading = false
+  private foliage = [foliageMap(true), foliageMap(false)]
+  private async loadTrees() {
+    this.loading = true
+    try {
+      const res = await fetch(new URL('../../art/trees.json', import.meta.url))
+      if (!res.ok) return
+      const trees: BranchMesh[][] = await res.json()
+      this.varieties = trees.map((data, i) => {
+        const mesh = unpackTree(data, i === 0)
+        const trunk = new Batch(this.scene, mesh.trunk)
+        const leaves = new Batch(this.scene, mesh.leaves, this.foliage[i])
+        this.batches.push(trunk, leaves)
+        return { trunk, leaves }
+      })
+    } catch {
+      // Offline or interrupted request: keep the original local meshes.
+    }
+  }
   private transform = new T.Object3D()
   private color = new T.Color()
-  constructor(scene: T.Scene) {
+  constructor(private scene: T.Scene) {
     const pine = tree(true),
       birch = tree(false)
     this.pine = new Batch(scene, pine.trunk)
     this.birch = new Batch(scene, birch.trunk)
-    this.needles = new Batch(scene, pine.leaves, foliageMap(true))
-    this.leaves = new Batch(scene, birch.leaves, foliageMap(false))
+    this.needles = new Batch(scene, pine.leaves, this.foliage[0])
+    this.leaves = new Batch(scene, birch.leaves, this.foliage[1])
     this.rocks = new Batch(scene, outcrop())
     this.crystals = new Batch(scene, outcrop(true))
     this.batches = [this.crystals, this.pine, this.birch, this.needles, this.leaves, this.rocks]
   }
   render(nodes: Resource[], p: Player, w: number, h: number, pitch: number, focus: Point = p) {
+    if (quality.trees && !this.loading) void this.loadTrees()
     for (const batch of this.batches) batch.begin()
     const root = this.transform
     for (const o of nodes) {
@@ -280,6 +303,10 @@ export class WoodlandView {
         continue
       }
       const zone = biome(o.x, o.y)
+      const variety =
+        this.varieties && Math.abs(Math.sin(o.x * 0.82 + o.y * 1.6) * 731) % 1 < quality.trees
+          ? this.varieties
+          : undefined
       const v = Math.abs(Math.sin(o.x * 12.3 + o.y * 7.6) * 4132) % 1
       if (
         zone === 'snow'
@@ -294,16 +321,22 @@ export class WoodlandView {
                   ? v < 0.12
                   : v < 0.66
       ) {
-        this.pine.put(root.matrix, col)
-        this.needles.put(
+        const fir = variety?.[0]
+        const trunk = fir?.trunk ?? this.pine,
+          leaves = fir?.leaves ?? this.needles
+        trunk.put(root.matrix, col)
+        leaves.put(
           root.matrix,
           zone === 'snow'
             ? col.setHex(v < 0.34 ? 0x80b9bb : 0xd0f5ff).multiplyScalar(2.15)
             : col.setHex(v < 0.3 ? 0x5e885e : 0x899d4c),
         )
       } else {
-        this.birch.put(root.matrix, col)
-        this.leaves.put(
+        const oak = variety?.[1]
+        const trunk = oak?.trunk ?? this.birch,
+          leaves = oak?.leaves ?? this.leaves
+        trunk.put(root.matrix, col)
+        leaves.put(
           root.matrix,
           col.setHex(
             zone === 'bloom'

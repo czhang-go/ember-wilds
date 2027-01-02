@@ -130,13 +130,9 @@ export function gameSound() {
     label()
   }
   return {
-    show(parent: HTMLElement, fullscreen?: (container: HTMLElement) => void) {
+    button() {
       label()
-      const row = document.createElement('div')
-      row.className = 'play-settings'
-      if (fullscreen) fullscreen(row)
-      row.append(button)
-      parent.prepend(row)
+      return button
     },
     sample(state: Snapshot) {
       if (listen && !document.hidden) listen(state)

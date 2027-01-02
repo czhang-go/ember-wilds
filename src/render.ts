@@ -1,3 +1,4 @@
+import { beginBursts, burstAt } from './views/bursts'
 import { playerTag } from './playerName'
 import { center, arenaRadius, denRadius, denThemes, pullTime } from './den'
 import { weaponName } from './weapons'
@@ -383,6 +384,7 @@ function kingMagic(m: Snapshot['mobs'][number], p: Point, time: number) {
         c.closePath()
       }
       const a = project(at, p)
+      if (impact && !inner) burstAt(c, kind === '坠星雨' ? 'fire' : 'dust', f, radius * zoom, a.x, a.y)
       c.beginPath()
       loop(radius)
       if (inner) loop(inner)
@@ -594,6 +596,7 @@ export function draw(
   cameraLift = !arena && riding && tank ? altitude(tank) * 0.62 : 0
   const screen = (o: Point) => project(o, p)
 
+  beginBursts()
   c.clearRect(0, 0, W, H)
   let origin = screen(base)
   const info = view.render(
@@ -1067,6 +1070,7 @@ export function draw(
         dy = b.y - 20 * zoom - start
       const u = clamp(1 - f.life / 0.14, 0, 1)
       if (f.color === towers[1].color) {
+        burstAt(c, 'arc', u, 56 * zoom, b.x, b.y - 18 * zoom)
         for (let j = 0; j < 6; j++)
           line(
             a.x + (dx * j) / 6 + (j % 2) * 9,

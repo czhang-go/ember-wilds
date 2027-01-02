@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Ember Wilds · VFX atlas</title>
+<script type="importmap">
+  { "imports": { "three": "../node_modules/three/build/three.module.js" } }
+</script>
+<a id="download" download="bursts.webp">Preparing…</a><br />
+<canvas id="sheet" width="1024" height="1024"></canvas>
+<script type="module">
+  // Offline only. See docs/libraries.md for the pinned MIT sources.
+  import * as T from 'three'
+  import fire from '../node_modules/.ew-vfx/effects/explosions/fire-explosion.js'
+  import energy from '../node_modules/.ew-vfx/effects/explosions/energy-burst.js'
+  import ice from '../node_modules/.ew-vfx/effects/explosions/ice-shatter.js'
+  import dust from '../node_modules/.ew-vfx/effects/explosions/shockwave.js'
+  const r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+  r.setSize(256, 256)
+  const sheet = document.querySelector('#sheet'),
+    c = sheet.getContext('2d')
+  const scene = new T.Scene()
+  for (const [j, create] of [fire, energy, ice, dust].entries()) {
+    const fx = create({ detail: 1, density: 0.7 })
+    const span = [5.2, 5, 4, 5.8][j]
+    const camera = new T.OrthographicCamera(-span, span, span, -span, 0.1, 80)
+    camera.position.set(0, 14, 14)
+    camera.lookAt(0, 0, 0)
+    scene.add(fx.group)
+    const start = 0,
+      end = [1.1, 0.96, 1.24, 1.22][j]
+    for (let i = 0; i < 16; i++) {
+      const target = start + ((end - start) * (i + 0.78)) / 16
+      while (!fx.finished && target - fx.elapsed > 1e-5) fx.update(Math.min(1 / 60, target - fx.elapsed))
+      r.render(scene, camera)
+      const cell = j * 16 + i
+      c.drawImage(r.domElement, (cell % 8) * 128, Math.floor(cell / 8) * 128, 128, 128)
+    }
+    fx.dispose()
+  }
+  r.dispose()
+  // Our HUD overlays WebGL. Convert additive RGB into actual coverage, or
+  // an opaque black background would obscure the entire tile on the HUD.
+  const pixels = c.getImageData(0, 0, sheet.width, sheet.height)
+  const rgba = pixels.data
+  for (let i = 0; i < rgba.length; i += 4) {
+    const peak = Math.max(rgba[i], rgba[i + 1], rgba[i + 2])
+    const a = peak < 6 ? 0 : Math.ceil(peak / 17) * 17
+    rgba[i + 3] = a
+    if (a) for (let k = i; k < i + 3; k++) rgba[k] *= 255 / a
+  }
+  c.putImageData(pixels, 0, 0)
+  const link = document.querySelector('#download')
+  link.href = sheet.toDataURL('image/webp', 0.74)
+  link.textContent = 'Save WebP'
+</script>

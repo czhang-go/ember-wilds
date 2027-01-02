@@ -1,3 +1,4 @@
+import { burstAt } from './bursts'
 import type { SkillAim } from '../skillStick'
 import { halo, seal, shard, sparks, sweep } from './radiance'
 import { hookFlight, reelProgress, heroes, skills, skillStats } from '../heroes'
@@ -84,6 +85,7 @@ export function magic(
       for (const pt of [f.from, f])
         at(pt, () => {
           c.globalAlpha = 1 - ratio
+          burstAt(c, 'arc', ratio, 68)
           seal(c, 20 + ratio * 38, pitch, age * 6, color, 6)
         })
       continue
@@ -104,6 +106,7 @@ export function magic(
         c.restore()
       }
       if (kind === 'ice') {
+        burstAt(c, 'ice', (age % 0.8) / 0.8, r)
         for (let i = 0; i < 12; i++) {
           const a = i * 2.4,
             h = Math.max(0, sin(age * 4 - i)) * Math.min(1, age * 4)
@@ -115,6 +118,7 @@ export function magic(
       }
       const burst = kind === 'fire' || kind === 'quake' || kind === 'frog' || kind === 'volley'
       if (burst) {
+        burstAt(c, kind === 'fire' ? 'fire' : kind === 'quake' ? 'dust' : 'arc', ratio, r)
         c.globalAlpha *= 1 - ratio
         ring(r * Math.sqrt(ratio), color, color + '56', age)
         if (kind === 'quake') {
@@ -181,6 +185,8 @@ export function magic(
         return
       }
       if (kind === 'wheel' || kind === 'spin') {
+        if (kind === 'wheel') burstAt(c, 'arc', (age - 0.35) / 0.45, r * 1.24)
+        else burstAt(c, 'dust', age / 0.58, r)
         c.translate(0, -24)
         c.scale(1, pitch)
         c.rotate(age * 12)
@@ -308,6 +314,14 @@ export function magic(
           orb(x, y - u * 70, 9, color)
         }
       }
+    })
+  }
+  // Anchor the launch flash to the cast position even while the mage runs.
+  const leading = p.fireballs[0]
+  if (leading && leading.travel < 130) {
+    const { x, y, travel, angle } = leading
+    at({ x: x - Math.cos(angle) * travel, y: y - Math.sin(angle) * travel }, () => {
+      burstAt(c, 'fire', travel / 130, 82, 0, -20)
     })
   }
   for (const b of p.fireballs)

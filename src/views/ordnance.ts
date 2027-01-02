@@ -1,3 +1,4 @@
+import { burstAt } from './bursts'
 import type { MachineEffect, Point } from '../ecs'
 import { clamp, tau } from '../math'
 import { halo, shard, sparks, sweep, type Brush } from './radiance'
@@ -22,6 +23,7 @@ export function ordnance(
     const color = land ? '#efc785' : wood ? '#ac7131' : '#93adc3'
     c.globalAlpha = 1 - t * t
     if (land) {
+      burstAt(c, 'dust', t, 115)
       c.strokeStyle = '#ffe9bb'
       c.lineWidth = 6 * (1 - t)
       c.beginPath()
@@ -74,6 +76,7 @@ export function ordnance(
   if (mode === 2 && !f.vehicle) {
     const t = clamp(age / 0.32, 0, 1)
     c.globalAlpha = 1 - t * t
+    burstAt(c, 'arc', t, 74, cos(f.angle) * 92, sin(f.angle) * pitch * 92 - 24)
     c.translate(0, -34)
     c.scale(1, pitch)
     c.rotate(f.angle)
@@ -130,7 +133,8 @@ export function ordnance(
     c.translate(dx, dy - 8)
     const r = heavy ? 148 : mode === 0 ? 75 : 60
     c.globalAlpha = 1 - t * t
-    halo(c, 0, -12, r * (1 - t), color, 0.9)
+    burstAt(c, pulse || sky ? 'arc' : 'fire', t, r * 1.23, 0, -12)
+    halo(c, 0, -12, r * (1 - t), color, 0.55)
     sparks(c, r, t, color, pitch, heavy ? 28 : 14)
     for (let i = 0; i < 8; i++) {
       const a = i * 2.4

@@ -1,3 +1,4 @@
+import { quality } from './quality'
 import { uploadInstances } from './views/instances'
 import { center, arenaRadius, denRadius, denThemes } from './den'
 import { dens, ranks, type Drop } from './hunts'
@@ -52,8 +53,6 @@ export class World {
   ) {
     const r = this.renderer
     document.body.prepend(r.domElement)
-    r.setPixelRatio(Math.min(mobile ? 1.35 : 1.6, devicePixelRatio))
-    r.shadowMap.enabled = true
     r.shadowMap.type = T.PCFShadowMap
     this.scene.background = new T.Color(0x173639)
     const tex = new T.CanvasTexture(land)
@@ -88,7 +87,6 @@ export class World {
     r.info.autoReset = false
     ground.rotation.x = -pi / 2
     this.sun.castShadow = true
-    this.sun.shadow.mapSize.setScalar(mobile ? 1024 : 2048)
     Object.assign(this.sun.shadow.camera, {
       left: -1060,
       right: 1060,
@@ -204,6 +202,14 @@ export class World {
     this.last = t
     const r = this.renderer,
       cam = this.camera
+    const ratio = Math.min(quality.pixelRatio, devicePixelRatio)
+    if (r.getPixelRatio() !== ratio) r.setPixelRatio(ratio)
+    r.shadowMap.enabled = this.sun.castShadow = quality.shadow > 0
+    if (quality.shadow !== this.sun.shadow.mapSize.x) {
+      this.sun.shadow.map?.dispose()
+      this.sun.shadow.map = null
+      this.sun.shadow.mapSize.setScalar(quality.shadow)
+    }
     if (
       r.domElement.width !== Math.floor(innerWidth * r.getPixelRatio()) ||
       r.domElement.height !== Math.floor(innerHeight * r.getPixelRatio())

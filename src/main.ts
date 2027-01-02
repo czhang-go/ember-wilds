@@ -4,6 +4,7 @@ import { towers, towerName } from './towers'
 import { weaponName, weaponHit, type Weapon } from './weapons'
 import { gearPanel } from './gear'
 import { bosses, bossTypes } from './bosses'
+import { qualityButton } from './quality'
 import { gameSound } from './sound'
 import { screenButton } from './fullscreen'
 import { dens, armorBonus, relics } from './hunts'
@@ -48,7 +49,7 @@ const game = { ...local }
 const query = new URLSearchParams(location.search)
 const load = Number(query.get('stress'))
 const stress = [50, 200, 500].includes(load) ? load : 0
-let active = !!stress || ['valley', 'den'].includes(query.get('trial') ?? ''),
+let active = !!stress || query.get('trial') === 'valley',
   speed = 1,
   clock = 0
 function setup() {
@@ -137,6 +138,14 @@ dlg.addEventListener('close', () => {
 })
 const showScreenButton = screenButton()
 const sound = gameSound()
+const makeQualityButton = qualityButton(mobile)
+function settings(fullscreen = false) {
+  const row = document.createElement('div')
+  row.className = 'play-settings'
+  if (fullscreen) showScreenButton(row)
+  row.append(sound.button(), makeQualityButton(en))
+  el('info').prepend(row)
+}
 const languageButton = el('language')
 languageButton.onclick = () => {
   const selected = dlg.querySelector<HTMLElement>('[data-hero][aria-pressed=true]')?.dataset.hero as
@@ -324,7 +333,7 @@ function menu(page = 'craft', selected?: Hero) {
         (en ? 'Damage ' : '累计伤害 ') +
         arena.damage,
     )
-    sound.show(el('info'))
+    settings()
     if (!arena.result) btn(en ? 'Keep going' : '继续练习', '', () => dlg.close())
     btn(en ? 'Retry' : '再练一次', '', startRound)
     btn(en ? 'Change gear' : '重新选装', '', () => menu('arena'))
@@ -467,7 +476,7 @@ function menu(page = 'craft', selected?: Hero) {
     if (initial) applyName(game)
     nameField(el('info'), game)
     if (initial) box.querySelector('.begin')!.after(practiceEntry(p.hero))
-    sound.show(el('info'), mobile && initial ? showScreenButton : undefined)
+    settings(mobile && initial)
     return
   }
   if (over) {
@@ -581,7 +590,7 @@ function menu(page = 'craft', selected?: Hero) {
     }
     if (!stress && !query.get('trial') && !room.connected && !room.waiting && !room.code)
       el('info').prepend(practiceEntry(p.hero))
-    sound.show(el('info'), showScreenButton)
+    settings(true)
     el('info').insertAdjacentHTML(
       'beforeend',
       en

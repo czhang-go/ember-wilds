@@ -503,6 +503,7 @@ dialog[data-page='garage'] #items small {
   touch-action: manipulation;
 }
 .play-settings {
+  clear: both;
   display: flex;
   gap: 8px;
   margin-bottom: 6px;
@@ -517,4 +518,17 @@ dialog[data-page='garage'] #items small {
   color: #a6f1c9;
   border-color: #69be9c;
   background: #174039;
+}
+#quality {
+  flex: 1;
+  min-height: 44px;
+  color: #cae7ff;
+}
+.mobile .play-settings :is(#sound, #quality, #fullscreen) {
+  min-width: 0;
+  font-size: 13px;
+  padding: 5px 3px;
+}
+@media (max-width: 470px), (orientation: landscape) and (max-height: 520px) {
+  .play-settings #fullscreen::before {display: none;}
 }

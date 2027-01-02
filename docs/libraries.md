@@ -10,13 +10,33 @@
 | [Three.js 局部缓冲更新](https://threejs.org/docs/pages/BufferAttribute.html) | 地图物件、树木、怪物只向显卡更新本帧使用的实例矩阵、颜色与淡出值 | 当前帧从第 0 个槽位连续填写。首次创建缓冲仍要分配完整容量 |
 | [ZzFX](https://github.com/KilledByAPixel/ZzFX) | 点击音效开关后缓存 8 种短音效，只为本机角色播放，最多 4 个同时发声 | 通过已有的攻击、技能冷却、采集和生命变化判断，无需额外联机消息。丢帧或断流可能漏掉很短的动作 |
 
+## 离线生成工具
+
+部署只需要 `npm run predeploy` 生成的 `dist`。下列生成步骤仅用于修改素材，产物已随代码提交。
+
+| 工具 | 用途 | 更新方式 |
+| --- | --- | --- |
+| [EZ-Tree](https://github.com/dgreenheck/ez-tree) | 提取冷杉和橡树的三维枝干和叶片几何，复用游戏的叶片纹理和实例绘制 | `node scripts/trees.mjs` 生成 `art/trees.json`，每棵不超过 1200 个三角形 |
+| [WaveFunctionCollapse JS](https://github.com/kchapelier/wavefunctioncollapse) | 在 7×7 网格生成 24 套星兽巢，留出中心通道，联机按编号还原 | `node scripts/rooms.mjs` 生成 `src/denPlans.ts`。调整房间时同时跑 `tests/denPlans.test.ts`，联机各端需要相同的模板版本 |
+| [00GameDevs VFX](https://github.com/00vchannel/00GameDevs-VFX-Library) | 使用四种 MIT 特效离线渲染 64 帧，每帧 128×128，通过 HUD 叠加在地形上 | 使用下列命令准备临时素材，然后在本机打开生成页 |
+
+```sh
+base=https://raw.githubusercontent.com/00vchannel/00GameDevs-VFX-Library/b8df661d2d4adb07199e5d3e043acf66080cb7e5
+dir=node_modules/.ew-vfx
+mkdir -p "$dir/runtime" "$dir/effects/explosions"
+for file in runtime/legacy.js effects/explosions/{fire-explosion,energy-burst,ice-shatter,shockwave}.js
+do
+  curl -fsSL "$base/$file" -o "$dir/$file" || exit 1
+done
+python3 -m http.server 5188 --bind 127.0.0.1
+```
+
+在 Chrome 打开[生成页](http://127.0.0.1:5188/scripts/vfx.html)，点击 Save WebP，保存为 `art/bursts.webp`。重新构建后分别在低、高画质下测试火球命中、冰阵和首领预警，确认背景透明。许可证见 `public/third-party.txt`。
+
 ## 下一步值得试
 
 | 候选 | 在本项目中的用法 | 验证方式 |
 | --- | --- | --- |
-| [00GameDevs VFX](https://00gamedevs.com/en/) | 优先试一个轻量命中特效，例如电塔的分叉电弧。复用材质并限制同时可见数量 | 用同一场塔防战对比手机帧间隔 P95，检查首领预警圈是否仍清晰 |
-| [EZ-Tree](https://github.com/dgreenheck/ez-tree) | 离线生成少量树形，按距离切换模型精度，复用现有实例绘制 | 对比密林视角的三角形数量、首屏资源体积和角色辨识度 |
-| [WaveFunctionCollapse](https://github.com/mxgmn/WaveFunctionCollapse) | 先生成小型副本房间，检查入口、出口和首领之间可通行，再保存为模板 | 联机只同步模板编号，验证各端碰撞一致 |
 | [Postprocessing](https://github.com/pmndrs/postprocessing) | 只对高画质档试验低分辨率泛光 | 对比手机发热和长时间帧率，再决定是否开放 |
 
 ## 暂缓引入

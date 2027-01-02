@@ -1,3 +1,4 @@
+import { quality } from '../quality'
 import { landWidth, landDepth } from '../terrain'
 import { mobile } from '../device'
 import * as T from 'three'
@@ -11,6 +12,7 @@ export class WaterView {
     minFilter: T.LinearFilter,
     magFilter: T.LinearFilter,
   })
+  private reflections = { value: true }
   private time = { value: 0 }
   private surface: T.Mesh
   private up = new T.Vector3()
@@ -23,6 +25,7 @@ export class WaterView {
         depthField: { value: mask },
         reflection: { value: this.target.texture },
         clock: this.time,
+        reflections: this.reflections,
       },
       vertexShader: `
    varying vec2 mapUV;
@@ -37,6 +40,7 @@ export class WaterView {
    varying vec2 screenUV;
    uniform sampler2D bed,depthField,reflection;
    uniform float clock;
+   uniform bool reflections;
    uniform vec2 size;
    float hash(vec2 p){
      vec3 p3=fract(p.xyx*.1031);
@@ -61,7 +65,7 @@ export class WaterView {
     float fine=ripple(p*vec2(.16,.45)+swell*4.+t*.8)-.5;
     float fresnel=.045+.31*smoothstep(0.,.75,depth);
     vec2 distortion=vec2(b*.006,a*.010+b*.004+fine*.003);
-    vec3 reflected=texture2D(reflection,screenUV+distortion).rgb;
+    vec3 reflected=reflections ? texture2D(reflection,screenUV+distortion).rgb : vec3(.32,.59,.72);
     vec3 water=texture2D(bed,mapUV).rgb*vec3(.86,.88,.94);
     vec3 outgoing=mix(water,reflected*vec3(.20,.45,.55),fresnel);
     float shimmer=smoothstep(.51,1.03,a+b*.94+fine*.86);
@@ -84,7 +88,8 @@ export class WaterView {
     t: number,
   ) {
     this.time.value = t
-    if (mobile && t - this.lastReflection < 1 / 24) return
+    this.reflections.value = quality.reflections > 0
+    if (!quality.reflections || t - this.lastReflection < 1 / quality.reflections) return
     this.lastReflection = t
     const cam = this.mirror
     cam.copy(camera)
