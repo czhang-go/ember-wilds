@@ -1,3 +1,4 @@
+import { levels } from './voice'
 import { beginBursts, burstAt } from './views/bursts'
 import { playerTag } from './playerName'
 import { center, arenaRadius, denRadius, denThemes, pullTime } from './den'
@@ -125,6 +126,14 @@ function poly(color: string, ...v: number[]) {
   for (let i = 0; i < v.length; i += 2) c.lineTo(v[i], v[i + 1])
   c.closePath()
   c.fill()
+}
+function voiceMeter(id: number, x: number, y: number) {
+  const level = levels[id]
+  if (level < 0.055) return
+  for (let i = 0; i < 4; i++) {
+    const h = 3 + level * (i === 1 ? 14 : i === 3 ? 6 : 10)
+    rect(x + i * 4, y - h / 2, 3, h, '#70ffd2', 1)
+  }
 }
 function oval(x: number, y: number, w: number, h: number, color: string | CanvasGradient) {
   c.fillStyle = color
@@ -936,6 +945,7 @@ export function draw(
       const x = Math.max(33, Math.min(W - 33, a.x)),
         y = Math.max(33, Math.min(H - 40, a.y - 85 * zoom))
       const tone = ['', '#82f7dc', '#72e5ff', '#ffadf9', '#b9ff82'][actor.seat]
+      voiceMeter(actor.seat, x + 21, y)
       bar(x - 19, y, 38, 5, actor.hp / actor.max, tone)
       const far = x !== a.x || a.y < 0 || a.y > H
       nameLabel(
@@ -1546,6 +1556,7 @@ function hud(state: Snapshot, speed: number, active: boolean) {
   panel(22, 20, 255, 86)
   oval(66, 63, 31, 31, '#456251')
   at(66, 63, 1, () => face(c, p.hero))
+  voiceMeter(p.seat, 78, 85)
   button(22, 20, 255, 86, 'v')
   nameLabel(
     (state.party.length > 1 ? 'P' + p.seat + ' · ' : '') + (p.nickname || tr(heroes[p.hero].name)),
@@ -1824,6 +1835,7 @@ function phoneHUD(state: Snapshot, speed: number, active: boolean, aim?: SkillAi
     dayMid = dayX + calendar / 2
   panel(x, y, stats, 51, 12)
   if (!slim) at(x + 22, y + 26, 0.59, () => face(c, p.hero))
+  voiceMeter(p.seat, x + 24, y + 39)
   const tx = x + (slim ? 7 : 43),
     tw = stats - (tx - x) - 8
   label(

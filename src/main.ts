@@ -1,3 +1,4 @@
+import { voiceUI } from './voiceUI'
 import { arenaPicker } from './arenaUI'
 import { createArena, type ArenaSetup } from './simulation'
 import { towers, towerName } from './towers'
@@ -130,6 +131,7 @@ const room = createRoom(local, game, {
     if (dlg.open && dlg.dataset.page === 'lobby' && !room.waiting) menu('lobby')
   },
 })
+const syncVoice = voiceUI(room, game, dlg)
 dlg.addEventListener('close', () => {
   if (!dlg.open) {
     room.cancel()
@@ -1002,6 +1004,7 @@ function frame(now: number) {
     }
     const rendered = performance.now()
     const state = game.read()
+    if (room.connected) syncVoice(state.over)
     syncDen(state)
     if (!state.visit) {
       miniOpen = false
@@ -1034,6 +1037,7 @@ function frame(now: number) {
       menu()
     }
   }
+  if (!room.connected) syncVoice(false)
   requestAnimationFrame(frame)
 }
 export async function begin(step: LoadStep) {

@@ -346,9 +346,11 @@ export function guestController(local: Game, id: number, send: (cmd: Command) =>
   const decode = decoder(local.ecs.nodes, id)
   const motion = guestMotion(local)
   const { input } = local
+  let roster: Snapshot['party'] = []
   let state: Snapshot
   function receive(text: string) {
     const raw = decode(text)
+    roster = raw.party
     raw.visit = raw.p.visit
     const frame = scene(raw)
     if (
@@ -467,5 +469,5 @@ export function guestController(local: Game, id: number, send: (cmd: Command) =>
     },
     summon: (i) => send(['pet', i]),
   }
-  return { receive, controls, present: motion.present }
+  return { receive, controls, roster: () => roster, present: motion.present }
 }

@@ -1,3 +1,4 @@
+import { voiceBus, prefix } from './voiceBus'
 import { listRoom, findRoom, type Listing, type Wire } from './roomCode'
 import { roster, type Hero } from './heroes'
 import type { Game, Snapshot } from './simulation'
@@ -63,7 +64,7 @@ async function decode(raw: string, type: Signal['type']): Promise<Signal> {
 }
 
 // Non-trickle ICE keeps the whole handshake to one link and one reply.
-async function description(pc: RTCPeerConnection) {
+export async function description(pc: RTCPeerConnection) {
   await pc.setLocalDescription()
   if (pc.iceGatheringState !== 'complete')
     await new Promise<void>((resolve) => {
@@ -83,6 +84,8 @@ async function description(pc: RTCPeerConnection) {
 }
 
 type Link = Wire & {
+  online?: boolean
+  roster?: () => Snapshot['party']
   interval?: number
   present?: (state: Snapshot, now: number) => Snapshot
   id: number
@@ -107,6 +110,16 @@ export function createRoom(local: Game, game: Game, events: Events) {
     busy = false,
     generation = 0
   const snapshot = encoder(local)
+  const voice = voiceBus((seat, data) => {
+    const link = seat === 1 ? upstream : [...links].find((o) => o.host && o.id === seat && o !== pending)
+    if (link?.channel.readyState === 'open') {
+      try {
+        link.channel.send(data)
+      } catch {
+        /* The game channel may be closing. */
+      }
+    }
+  })
   function drop(peer: Link, notify = true) {
     if (!links.delete(peer)) return
     clearTimeout(peer.timer)
@@ -116,11 +129,13 @@ export function createRoom(local: Game, game: Game, events: Events) {
       pending = undefined
       if (notify) events.failed()
     } else if (upstream === peer) {
+      voice.reset()
       upstream = undefined
       Object.assign(game, local)
       local.start()
       if (notify) events.lost()
     } else {
+      voice.leave(peer.id)
       local.leave(peer.id)
       if (notify) events.changed()
     }
@@ -139,6 +154,7 @@ export function createRoom(local: Game, game: Game, events: Events) {
     unlist()
     cancel()
     for (const link of links) drop(link, false)
+    voice.reset()
   }
   function link(signal: Signal, host: boolean) {
     if (pending || lookup || upstream || (!host && (links.size || listing))) throw Error('Busy')
@@ -151,6 +167,7 @@ export function createRoom(local: Game, game: Game, events: Events) {
       pc,
       signal,
       channel,
+      online: signal.online,
       id: signal.id,
       host,
       last: performance.now(),
@@ -189,14 +206,20 @@ export function createRoom(local: Game, game: Game, events: Events) {
     channel.addEventListener('close', () => drop(peer))
     channel.addEventListener('error', () => drop(peer))
     if (host) {
-      let since = 0,
+      let voiceCount = 0,
+        since = 0,
         count = 0
       channel.addEventListener('message', ({ data }) => {
         if (!links.has(peer) || peer === pending) return
         const now = performance.now()
         if (now - since > 1000) {
+          voiceCount = 0
           since = now
           count = 0
+        }
+        if (typeof data === 'string' && data.startsWith(prefix)) {
+          if (++voiceCount <= 24) voice.receive(id, data, peer.online !== false)
+          return
         }
         if (typeof data !== 'string' || data.length > 1536 || ++count > 160) return drop(peer)
         peer.last = now
@@ -213,9 +236,14 @@ export function createRoom(local: Game, game: Game, events: Events) {
         if (channel.readyState === 'open') channel.send(JSON.stringify(cmd))
       })
       peer.present = client.present
+      peer.roster = client.roster
       let reading = false,
         queued: ArrayBuffer | undefined
       channel.addEventListener('message', async ({ data }) => {
+        if (typeof data === 'string' && data.startsWith(prefix)) {
+          if (upstream === peer) voice.receive(1, data, true)
+          return
+        }
         if (!(data instanceof ArrayBuffer)) return drop(peer)
         // A slow device can skip stale snapshots, never apply them out of order.
         if (reading) {
@@ -389,6 +417,10 @@ export function createRoom(local: Game, game: Game, events: Events) {
     else drop(upstream)
   })
   return {
+    voice,
+    get voiceParty() {
+      return upstream?.roster?.() ?? local.raw().party
+    },
     makeCode,
     joinCode,
     unlist,
