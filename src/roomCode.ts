@@ -1,3 +1,4 @@
+import { keepListing, retryJoin, type JoinStage } from './roomRecovery'
 import type { Peer } from 'peerjs'
 import { roster, type Hero } from './heroes'
 
@@ -20,14 +21,26 @@ export function roomAddress(code: string, origin: string) {
   for (const c of origin) site = Math.imul(site ^ c.charCodeAt(0), 16777619)
   return 'ember-v4-' + (site >>> 0).toString(36) + '-' + code
 }
-const settings = { config: { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] } }
+// Keep PeerJS's bundled TURN candidates alongside STUN. Local-only links
+// never load the directory client or contact external ICE servers.
+function servers(defaults: RTCIceServer[]) {
+  return [{ urls: 'stun:stun.cloudflare.com:3478' }, ...defaults]
+}
+export async function invitationServers(online: boolean): Promise<RTCIceServer[]> {
+  if (!online) return []
+  try {
+    return servers((await import('peerjs')).util.defaultConfig.iceServers)
+  } catch {
+    return servers([])
+  }
+}
 export type Wire = { channel: RTCDataChannel; close: () => void }
-export type Listing = { code: string; stop: () => void }
+export type Listing = { code: string; readonly restoring: boolean; stop: () => void }
 
 async function register(id: string, signal: AbortSignal) {
-  const { Peer } = await import('peerjs')
+  const { Peer, util } = await import('peerjs')
   signal.throwIfAborted()
-  const peer = new Peer(id, settings)
+  const peer = new Peer(id, { config: { iceServers: servers(util.defaultConfig.iceServers) } })
   return new Promise<Peer>((resolve, reject) => {
     const timeout = setTimeout(() => fail('service'), 12000)
     function clear() {
@@ -59,6 +72,7 @@ export async function listRoom(
   signal: AbortSignal,
   admit: (wire: Wire, hero: Hero) => number | undefined,
   lost: () => void,
+  status: (retrying: boolean) => void,
 ): Promise<Listing> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = randomCode()
@@ -70,16 +84,22 @@ export async function listRoom(
       throw e
     }
     let accepting = true
-    // Leaving the directory must not close channels used by current players.
+    let restoring = false
+    const disconnect = keepListing(
+      peer,
+      (busy) => {
+        restoring = busy
+        status(busy)
+      },
+      () => {
+        accepting = false
+        lost()
+      },
+    )
     function stop() {
       accepting = false
-      peer.disconnect()
+      disconnect()
     }
-    peer.on('disconnected', () => {
-      if (!accepting) return
-      accepting = false
-      lost()
-    })
     peer.on('call', (call) => call.close())
     peer.on('connection', (conn) => {
       if (!accepting || conn.serialization !== 'raw' || conn.label !== 'camp-v4') {
@@ -97,20 +117,36 @@ export async function listRoom(
         if (!id) setTimeout(() => conn.close(), 500)
       })
     })
-    return { code, stop }
+    return {
+      code,
+      stop,
+      get restoring() {
+        return restoring
+      },
+    }
   }
   throw Error('service')
 }
 
-export async function findRoom(code: string, hero: Hero, signal: AbortSignal) {
+export async function findRoom(
+  code: string,
+  hero: Hero,
+  signal: AbortSignal,
+  stage: (s: JoinStage) => void = () => {},
+) {
   const target = normalizeCode(code)
   if (!target) throw Error('invalid')
+  return retryJoin(signal, stage, () => dial(target, hero, signal, stage))
+}
+async function dial(target: string, hero: Hero, signal: AbortSignal, stage: (s: JoinStage) => void) {
+  stage('service')
   const peer = await register(
     'ember-guest-' + crypto.getRandomValues(new Uint32Array(4)).join('-'),
     signal,
   )
   return new Promise<{ wire: Wire; id: number }>((resolve, reject) => {
-    const timer = setTimeout(() => fail('timeout'), 20000)
+    let requested = false
+    let timer = setTimeout(() => fail('timeout'), 12000)
     let settled = false
     function clear() {
       settled = true
@@ -121,23 +157,41 @@ export async function findRoom(code: string, hero: Hero, signal: AbortSignal) {
       if (settled) return
       clear()
       peer.destroy()
-      reject(Error(kind))
+      reject(Error(requested && kind !== 'cancel' && kind !== 'full' ? 'host' : kind))
     }
     function abort() {
       fail('cancel')
     }
     if (signal.aborted) return abort()
     signal.addEventListener('abort', abort)
-    peer.on('error', (e) => fail(e.type === 'peer-unavailable' ? 'missing' : 'service'))
+    peer.on('error', (e) =>
+      fail(e.type === 'peer-unavailable' ? 'missing' : e.type === 'webrtc' ? 'timeout' : 'service'),
+    )
     peer.on('connection', (incoming) => incoming.close())
     peer.on('call', (call) => call.close())
+    stage('connecting')
     const conn = peer.connect(roomAddress(target, location.origin), {
       label: 'camp-v4',
       serialization: 'raw',
       reliable: true,
     })
     if (!conn) return fail('service')
-    conn.once('open', () => conn.send(hero))
+    conn.peerConnection?.addEventListener('signalingstatechange', () => {
+      if (!settled && !requested && conn.peerConnection?.remoteDescription) stage('path')
+    })
+    conn.once('error', () => fail('timeout'))
+    conn.once('open', () => {
+      if (settled) return
+      requested = true
+      clearTimeout(timer)
+      timer = setTimeout(() => fail('host'), 10000)
+      stage('admitting')
+      try {
+        conn.send(hero)
+      } catch {
+        fail('host')
+      }
+    })
     conn.once('close', () => fail('timeout'))
     conn.once('data', (value) => {
       if (settled) return

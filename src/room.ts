@@ -1,5 +1,6 @@
 import { voiceBus, prefix } from './voiceBus'
-import { listRoom, findRoom, type Listing, type Wire } from './roomCode'
+import type { JoinStage } from './roomRecovery'
+import { invitationServers, listRoom, findRoom, type Listing, type Wire } from './roomCode'
 import { roster, type Hero } from './heroes'
 import type { Game, Snapshot } from './simulation'
 import { command, encoder, guestController, movement } from './party'
@@ -96,8 +97,9 @@ type Link = Wire & {
 type Events = {
   connected: (byCode: boolean) => void
   unlisted: () => void
+  listingStatus: (retrying: boolean) => void
   lost: () => void
-  failed: () => void
+  failed: (sync: boolean) => void
   changed: () => void
 }
 export function createRoom(local: Game, game: Game, events: Events) {
@@ -123,11 +125,12 @@ export function createRoom(local: Game, game: Game, events: Events) {
   function drop(peer: Link, notify = true) {
     if (!links.delete(peer)) return
     clearTimeout(peer.timer)
+    const codeGuest = !peer.host && manual !== peer
     if (manual === peer) manual = undefined
     peer.close()
     if (pending === peer) {
       pending = undefined
-      if (notify) events.failed()
+      if (notify) events.failed(codeGuest)
     } else if (upstream === peer) {
       voice.reset()
       upstream = undefined
@@ -156,10 +159,10 @@ export function createRoom(local: Game, game: Game, events: Events) {
     for (const link of links) drop(link, false)
     voice.reset()
   }
-  function link(signal: Signal, host: boolean) {
+  function link(signal: Signal, host: boolean, iceServers: RTCIceServer[]) {
     if (pending || lookup || upstream || (!host && (links.size || listing))) throw Error('Busy')
     const pc = new RTCPeerConnection({
-      iceServers: signal.online ? [{ urls: 'stun:stun.cloudflare.com:3478' }] : [],
+      iceServers,
     })
     const channel = pc.createDataChannel('camp', { negotiated: true, id: 0, ordered: true })
     channel.binaryType = 'arraybuffer'
@@ -300,6 +303,7 @@ export function createRoom(local: Game, game: Game, events: Events) {
             events.unlisted()
           }
         },
+        events.listingStatus,
       )
       if (controller.signal.aborted) {
         entry.stop()
@@ -310,16 +314,17 @@ export function createRoom(local: Game, game: Game, events: Events) {
       if (lookup === controller) lookup = undefined
     }
   }
-  async function joinCode(code: string, hero: Hero) {
+  async function joinCode(code: string, hero: Hero, stage: (s: JoinStage) => void) {
     if (listing || lookup || links.size) throw Error('busy')
     const controller = (lookup = new AbortController())
     try {
-      const { wire, id } = await findRoom(code, hero, controller.signal)
+      const { wire, id } = await findRoom(code, hero, controller.signal, stage)
       if (controller.signal.aborted) {
         wire.close()
         throw Error('cancel')
       }
       const peer = { ...wire, host: false, id, last: performance.now(), timer: 0 }
+      stage('sync')
       waitFor(peer, 12000)
       watch(peer)
     } finally {
@@ -327,18 +332,22 @@ export function createRoom(local: Game, game: Game, events: Events) {
     }
   }
   async function invite(online: boolean) {
+    const ticket = generation
+    const servers = await invitationServers(online)
+    if (ticket !== generation) throw Error('Cancelled')
     const id = [2, 3, 4].find((i) => !local.controls(i))
     if (!id) throw Error('Full')
     const token = crypto.getRandomValues(new Uint32Array(4)).join('-')
-    const peer = link({ type: 'offer', id, token, online, hero: 'ranger', sdp: '' }, true)
+    const peer = link({ type: 'offer', id, token, online, hero: 'ranger', sdp: '' }, true, servers)
     peer.signal.sdp = await description(peer.pc)
     return location.origin + location.pathname + '#join=' + (await encode(peer.signal))
   }
   async function reply(raw: string, hero: Hero) {
     const ticket = generation
     const s = await decode(raw, 'offer')
+    const servers = await invitationServers(s.online)
     if (ticket !== generation) throw Error('Cancelled')
-    const peer = link(s, false)
+    const peer = link(s, false, servers)
     await peer.pc.setRemoteDescription({ type: 'offer', sdp: s.sdp })
     const sdp = await description(peer.pc)
     return encode({ type: 'answer', id: s.id, online: s.online, token: s.token, hero, sdp })
@@ -424,6 +433,9 @@ export function createRoom(local: Game, game: Game, events: Events) {
     makeCode,
     joinCode,
     unlist,
+    get restoring() {
+      return !!listing?.restoring
+    },
     get code() {
       return listing?.code
     },

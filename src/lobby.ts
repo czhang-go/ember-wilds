@@ -137,8 +137,8 @@ export function lobby(
     const label = el(
       'label',
       t(
-        '跨网络尝试直连 · 使用 Cloudflare STUN 查询公网地址',
-        'Try other networks · Find my address with Cloudflare STUN',
+        '跨网络尝试直连 · 使用 STUN 和备用 TURN 中继',
+        'Try other networks · Use STUN and TURN if needed',
       ),
     )
     const online = el('input', '', label)
@@ -200,10 +200,7 @@ export function lobby(
     const offer = field('paste', t('收到邀请？在这里粘贴链接', 'Got a link? Paste it here.'), invite)
     el(
       'small',
-      t(
-        '跨网络邀请会通过 Cloudflare STUN 查询你的公网地址。',
-        'For links across networks, Cloudflare STUN checks your public address.',
-      ),
+      t('跨网络邀请会查询公网地址，必要时尝试中继。', 'Online links use STUN and may use a relay.'),
     )
     button('join', t('生成回码', 'Make my code'), async () => {
       waiting()
@@ -229,17 +226,24 @@ export function lobby(
       warn()
     })
   }
+  let lastCode = ''
   function codeError(e: unknown) {
     if (!current()) return
     const reason = e instanceof Error ? e.message : 'service'
     if (reason === 'cancel') return
     reset()
+    const input = dlg.querySelector<HTMLInputElement>('#room-input')
+    if (input && lastCode) input.value = lastCode
     const errors: Record<string, string> = {
       missing: t('找不到房间，请核对网址和房间码。', 'Room not found. Check the site and code.'),
       full: t('房间已满，等有空位再试。', 'Room full. Try again later.'),
+      host: t(
+        '已连上房主，但没有收到入场确认。请房主保持游戏在前台。',
+        'Host did not reply. Ask them to keep the game on screen.',
+      ),
       timeout: t(
-        '无法直连，请尝试同一 Wi-Fi 或用邀请链接。',
-        'Can’t connect. Try the same Wi-Fi or use a link.',
+        '未能与房主建立连接。请房主保持游戏在前台，尝试同一 Wi-Fi 或切换网络。',
+        'No link to host. Keep the host online and try the same Wi-Fi or another network.',
       ),
     }
     msg.textContent =
@@ -291,9 +295,21 @@ export function lobby(
           input.focus()
           return
         }
+        lastCode = code
         busyCode()
+        const progress = box.querySelector('b')!
+        progress.setAttribute('role', 'status')
         try {
-          await room.joinCode(code, selected)
+          await room.joinCode(code, selected, (phase) => {
+            progress.textContent = {
+              service: t('连接房间码服务…', 'Reaching room service…'),
+              connecting: t('正在寻找房主并建立连接…', 'Connecting to the host…'),
+              path: t('房主已回应，正在测试连接…', 'Host found. Checking the link…'),
+              retry: t('首次连接未成功，正在自动重试一次…', 'Trying again…'),
+              admitting: t('已连上，等待房主确认…', 'Waiting for the host…'),
+              sync: t('已入队，正在同步地图…', 'Loading the map…'),
+            }[phase]
+          })
         } catch (e) {
           codeError(e)
         }
@@ -309,8 +325,8 @@ export function lobby(
     el(
       'small',
       t(
-        '房间码使用 PeerJS 公共服务和 Cloudflare STUN 建立直连。仅与信任的朋友分享。',
-        'Codes use PeerJS and Cloudflare STUN to connect. Only share with friends you trust.',
+        '房间码使用 PeerJS 公共服务，优先直连，必要时尝试中继。仅与信任的朋友分享。',
+        'Codes use PeerJS and may use a relay. Only share with friends you trust.',
       ),
     )
   }
@@ -320,6 +336,13 @@ export function lobby(
     el('small', t('房间码', 'Room code') + ' · ' + party.length + '/4', panel)
     const number = el('output', code, panel)
     number.id = 'room-code'
+    const status = el(
+      'small',
+      room.restoring ? t('正在恢复原房间码…', 'Reconnecting the code…') : '',
+      panel,
+    )
+    status.id = 'code-state'
+    status.setAttribute('role', 'status')
     el(
       'small',
       party.length >= 4

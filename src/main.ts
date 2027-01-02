@@ -103,6 +103,15 @@ const room = createRoom(local, game, {
     }
     dlg.close()
   },
+  listingStatus(retrying) {
+    const zh = retrying ? '正在恢复房间码，已加入的队友可以继续玩。' : '房间码已恢复，朋友可以重新加入。'
+    const english = retrying
+      ? 'Reconnecting the code. Keep playing.'
+      : 'Code back online. Friends can join.'
+    local.report(zh, english)
+    const state = document.getElementById('code-state')
+    if (state) state.textContent = en ? english : zh
+  },
   unlisted() {
     const zh = '房间码已离线，请重新创建。已连接的队友可以继续玩。'
     const english = 'Room code offline. Make a new code. Friends in the game can keep playing.'
@@ -119,9 +128,15 @@ const room = createRoom(local, game, {
     menu('heroes')
     el('msg').textContent = en ? 'The host left or the link was lost.' : '房主已离开或连接中断'
   },
-  failed() {
+  failed(sync) {
     if (dlg.dataset.page === 'lobby') {
       menu('lobby')
+      if (sync) {
+        el('msg').textContent = en
+          ? 'Connected, but no game data. Ask the host to keep the game on screen.'
+          : '连接已建立，但未收到游戏画面。请房主保持游戏在前台，再试一次。'
+        return
+      }
       el('msg').textContent = en
         ? 'Link expired or blocked. Try a new link on the same Wi-Fi.'
         : '邀请已过期或网络无法直连，请尝试同一 Wi-Fi 并重新邀请。'
