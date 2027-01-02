@@ -2,5 +2,21 @@
   "name": "ember-wilds",
   "compatibility_date": "2026-01-01",
   "workers_dev": true,
-  "assets": { "directory": "./dist" }
+  "assets": {
+    "directory": "./dist",
+    "run_worker_first": [
+      "/api/turn"
+    ]
+  },
+  "main": "worker/index.ts",
+  "ratelimits": [
+    {
+      "name": "TURN_LIMIT",
+      "namespace_id": "827106",
+      "simple": {
+        "limit": 24,
+        "period": 60
+      }
+    }
+  ]
 }

@@ -1,3 +1,4 @@
+import { cloudRelay } from './turn'
 import { answer, verify, worldId } from './saves'
 import { keepListing, retryJoin, type JoinStage } from './roomRecovery'
 import type { Peer, DataConnection } from 'peerjs'
@@ -28,26 +29,27 @@ export function roomAddress(code: string, origin: string) {
   for (const c of origin) site = Math.imul(site ^ c.charCodeAt(0), 16777619)
   return 'ember-v4-' + (site >>> 0).toString(36) + '-' + code
 }
-// Keep PeerJS's bundled TURN candidates alongside STUN. Local-only links
-// never load the directory client or contact external ICE servers.
-function servers(defaults: RTCIceServer[]) {
-  return [{ urls: 'stun:stun.cloudflare.com:3478' }, ...defaults]
+function servers(defaults: RTCIceServer[], relay: RTCIceServer[]) {
+  // Keep existing discovery when the credential service is unavailable.
+  const stun = { urls: 'stun:stun.cloudflare.com:3478' }
+  return relay.length ? [stun, { urls: 'stun:stun.l.google.com:19302' }, ...relay] : [stun, ...defaults]
 }
 export async function invitationServers(online: boolean): Promise<RTCIceServer[]> {
   if (!online) return []
   try {
-    return servers((await import('peerjs')).util.defaultConfig.iceServers)
+    return servers((await import('peerjs')).util.defaultConfig.iceServers, await cloudRelay())
   } catch {
-    return servers([])
+    return servers([], await cloudRelay())
   }
 }
-export type Wire = { channel: RTCDataChannel; close: () => void }
+export type Wire = { channel: RTCDataChannel; close: () => void; transport?: RTCPeerConnection }
 export type Listing = { code: string; readonly restoring: boolean; stop: () => void }
 
 async function register(id: string, signal: AbortSignal) {
   const { Peer, util } = await import('peerjs')
+  const iceServers = servers(util.defaultConfig.iceServers, await cloudRelay())
   signal.throwIfAborted()
-  const peer = new Peer(id, { config: { iceServers: servers(util.defaultConfig.iceServers) } })
+  const peer = new Peer(id, { config: { iceServers } })
   return new Promise<Peer>((resolve, reject) => {
     const timeout = setTimeout(() => fail('service'), 12000)
     function clear() {
@@ -91,6 +93,12 @@ export async function listRoom(
       if (e instanceof Error && e.message === 'taken') continue
       throw e
     }
+    // PeerJS reads this config when a new player arrives. Existing channels stay open.
+    const renew = setInterval(async () => {
+      const relay = await cloudRelay()
+      if (accepting && relay.length && peer.options.config)
+        peer.options.config.iceServers = servers([], relay)
+    }, 5 * 60000)
     let accepting = true
     let restoring = false
     const disconnect = keepListing(
@@ -100,11 +108,13 @@ export async function listRoom(
         status(busy)
       },
       () => {
+        clearInterval(renew)
         accepting = false
         lost()
       },
     )
     function stop() {
+      clearInterval(renew)
       accepting = false
       disconnect()
     }
@@ -134,7 +144,11 @@ export async function listRoom(
         function admitPlayer(key?: string) {
           clearTimeout(timer)
           if (!accepting || !conn.open) return conn.close()
-          const id = admit({ channel: conn.dataChannel, close: () => conn.close() }, hello as Hero, key)
+          const id = admit(
+            { channel: conn.dataChannel, transport: conn.peerConnection, close: () => conn.close() },
+            hello as Hero,
+            key,
+          )
           conn.send(id ? String(id) : 'full')
           if (!id || id === 'duplicate') setTimeout(() => conn.close(), 500)
         }

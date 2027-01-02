@@ -85,7 +85,7 @@ WASD 移动，空格普攻，R 切换近战和远程，E 采集，B 工坊，H �
 
 ### 从 GitHub 自动发布（推荐）
 
-每次推送到 `main`，GitHub Actions 都会安装依赖、运行测试、检查类型并构建游戏。全部通过后，工作流会把 `dist/` 发布到 Cloudflare Workers 的 `ember-wilds`。其他分支不会发布。请勿为同一站点同时开启 Cloudflare 的 Git 自动构建，以免重复发布。
+每次推送到 `main`，GitHub Actions 都会安装依赖、运行测试、检查类型并构建游戏。全部通过后，工作流会把 `dist/` 和凭证服务发布到 Cloudflare Workers 的 `ember-wilds`。其他分支不会发布。请勿为同一站点同时开启 Cloudflare 的 Git 自动构建，以免重复发布。
 
 **首次设置**
 
@@ -101,11 +101,20 @@ git push -u origin main
 
 **日常更新**　在 `main` 提交后运行 `git push`。打开 GitHub 的 Actions → Deploy game to Cloudflare 查看进度，最后一步的日志里会显示游戏网址。如需重新发布，点击 Run workflow 并选择 `main`。更新后请所有玩家刷新网页再联机。
 
+### 开启 Cloudflare TURN
+
+1. 首次发布含 `worker/index.ts` 的版本后，在 Cloudflare 控制台的 Realtime → TURN Server 创建本游戏专用的 TURN key。[官方说明](https://developers.cloudflare.com/realtime/turn/generate-credentials/)
+2. 在 Workers & Pages → ember-wilds → Settings → Variables and Secrets 中添加两个 **Secret**。将 TURN Key ID 填入 `TURN_KEY_ID`，将该密钥的 Secret 或 API Token 填入 `TURN_KEY_API_TOKEN`。保存并部署。不要使用 GitHub 的部署令牌，也不要把这些值放在 Vite 环境变量、代码或聊天中。
+3. 双方刷新游戏并重新开房。专用房的玩家行显示实际选中的直连或中继，无法判断时留空。直连正常时不会强制改走中继。纯局域网邀请和语音不申请中继凭证。
+4. 检查浏览器网络面板里的 `POST /api/turn`。200 表示已取得凭证，503 表示未配置，502 表示上游失败，429 表示触发限流。不要分享响应正文。服务不可用时仍会尝试直连。
+
+网页没有账号系统。凭证接口校验同源请求，每个 Cloudflare 节点每个 IP 每分钟限制 24 次，无法杜绝脚本滥用或限制流量费用。请关注 Realtime 用量。凭证有效期两小时，房主为新连接定期更新，超长对局的现有中继连接可能需要重新加入。停用时删除 TURN key。详见 [计费说明](https://developers.cloudflare.com/realtime/turn/faq/)。
+
 ### Mac 本机发布（备用）
 
 安装 Node.js 22 或 24 后，在 Finder 里双击项目根目录的 `deploy.command`。第一次按浏览器提示登录 Cloudflare 并授权。如提示设置 workers.dev 子域名，请按提示完成。终端会显示公开网址，把这个网址发给朋友即可。以后双击同一文件更新，已打开的游戏需要所有玩家刷新再联机。
 
-脚本发布本地工作区的版本，包括尚未提交的游戏改动。它会先运行测试、检查类型并构建，成功后只上传 `dist/`。默认更新当前账号下名为 `ember-wilds` 的 Worker。如果同名服务已有其他用途，请先修改 `wrangler.jsonc` 的 `name`。游戏只使用静态资源，无需游戏后端。已有 Cloudflare Pages 项目也可以继续单独部署 `dist/`，本脚本使用独立的 Workers 站点。
+脚本发布本地工作区的版本，包括尚未提交的游戏改动。它会先运行测试、检查类型并构建，成功后上传 `dist/` 和 `worker/index.ts`。默认更新当前账号下名为 `ember-wilds` 的 Worker。如果同名服务已有其他用途，请先修改 `wrangler.jsonc` 的 `name`。游戏只使用静态资源，无需游戏后端。已有 Cloudflare Pages 项目也可以继续单独部署 `dist/`，本脚本使用独立的 Workers 站点。
 
 终端也可以运行 `npm run deploy`。新下载的项目请先执行 `npm ci`。只想验证构建和配置时运行 `npm run deploy -- --dry-run`，不会发布。
 
@@ -124,7 +133,7 @@ git push -u origin main
 
 加入者的移动会在本机先显示，收到房主确认后自动校正。队友和怪物的位置在两次同步之间平滑过渡。性能面板中的“房主同步间隔”表示近期两次收到状态之间的时间，断流时会随等待时间增加。它不等于往返延迟。
 
-**连接与隐私**　浏览器通过 WebRTC 数据通道通信。房主处理输入、判定碰撞和扣费，按网络状况每秒约发送 20 次压缩状态。邀请数据放在链接的 # 后面。链接及回码可能包含网络地址，请仅与信任的人分享。房间码和在线邀请使用 Cloudflare、Google STUN 辅助直连，并尝试 PeerJS 自带的 TURN 中继。中继可用性没有保证。同一局域网可在邀请链接模式中取消勾选，停用 STUN 和 TURN。部分校园网、公司网、移动网络或隔离设备的 Wi-Fi 无法直连。可以尝试连接同一个允许设备互访的 Wi-Fi，使用新版浏览器，重新生成邀请。
+**连接与隐私**　浏览器通过 WebRTC 数据通道通信。房主处理输入、判定碰撞和扣费，按网络状况每秒约发送 20 次压缩状态。邀请数据放在链接的 # 后面。链接及回码可能包含网络地址，请仅与信任的人分享。房间码和在线邀请使用 Cloudflare、Google STUN 辅助直连，并尝试 Cloudflare TURN 中继。未取得凭证时沿用 PeerJS 的默认配置。中继可用性没有保证。同一局域网可在邀请链接模式中取消勾选，停用 STUN 和 TURN。部分校园网、公司网、移动网络或隔离设备的 Wi-Fi 无法直连。可以尝试连接同一个允许设备互访的 Wi-Fi，使用新版浏览器，重新生成邀请。
 
 ## 中文和英文
 

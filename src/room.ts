@@ -1,5 +1,6 @@
 import { DAY_SECONDS } from './simulation'
 import { saveWorld, worldId, type Save } from './saves'
+import { route } from './turn'
 import { LinkMetrics } from './roomMetrics'
 import { voiceBus, prefix } from './voiceBus'
 import type { JoinStage } from './roomRecovery'
@@ -91,6 +92,7 @@ type Link = Wire & {
   online?: boolean
   code?: string
   identity?: string
+  path?: string
   metrics?: LinkMetrics
   roster?: () => Snapshot['party']
   interval?: number
@@ -241,6 +243,12 @@ export function createRoom(local: Game, game: Game, events: Events, desktopHost 
   // Manual invitations and short codes share the same validation and gameplay protocol.
   function watch(peer: Link) {
     links.add(peer)
+    if (dedicated && peer.transport)
+      void route(peer.transport)
+        .then((value) => {
+          peer.path = value
+        })
+        .catch(() => {})
     const { channel, id, host } = peer
     channel.binaryType = 'arraybuffer'
     channel.addEventListener('close', () => drop(peer))
@@ -563,6 +571,9 @@ export function createRoom(local: Game, game: Game, events: Events, desktopHost 
     },
     get dedicated() {
       return dedicated
+    },
+    path(id: number) {
+      return [...links].find((l) => l.id === id)?.path
     },
     metrics(id: number, now: number) {
       return [...links].find((link) => link.id === id)?.metrics?.read(now)

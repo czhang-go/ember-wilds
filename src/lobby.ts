@@ -648,7 +648,18 @@ export function showMetrics(room: Room, game: Game, now: number, step: number, h
   row([t('玩家', 'Player'), 'FPS', 'Ping (ms)', t('抖动 (ms)', 'Jitter (ms)')], true)
   for (const player of s.party) {
     const m = room.metrics(player.seat, now)
-    row([playerTag(player), String(m?.fps ?? '—'), String(m?.ping ?? '—'), String(m?.jitter ?? '—')])
+    const path = room.path(player.seat)
+    row([
+      playerTag(player) +
+        (path === 'relay'
+          ? t(' · 中继', ' · Relay')
+          : path === 'direct'
+            ? t(' · 直连', ' · Direct')
+            : ''),
+      String(m?.fps ?? '—'),
+      String(m?.ping ?? '—'),
+      String(m?.jitter ?? '—'),
+    ])
   }
   panel.append(table)
 }
