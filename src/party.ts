@@ -178,7 +178,7 @@ export function encoder(game: Game) {
     }
     return { ...o, id }
   }
-  return () => {
+  return (paused = false) => {
     const s = game.raw()
     const messages = s.party.map((actor) => {
       let { notice, noticeEn, ttl } = s
@@ -200,6 +200,7 @@ export function encoder(game: Game) {
     return JSON.stringify(
       {
         ...s,
+        paused: paused || undefined,
         visit: undefined,
         p: undefined,
         bag: undefined,
@@ -288,7 +289,8 @@ export function decoder(nodes: Resource[], id: number) {
       !Array.isArray(s.respawns) ||
       !Array.isArray(s.party) ||
       !s.party.length ||
-      s.party.length > 4
+      s.party.length > (s.capacity ?? 4) ||
+      ![4, 6, 8].includes(s.capacity ?? 4)
     )
       throw Error('Map mismatch')
     const next = new Map<number, Mob>()
@@ -318,7 +320,7 @@ export function decoder(nodes: Resource[], id: number) {
         !['shot', 'triple'].includes(actor.rangedWeapon) ||
         !Number.isInteger(actor.seat) ||
         actor.seat < 1 ||
-        actor.seat > 5
+        actor.seat > (s.capacity ?? 4) + 1
       )
         throw Error('Bad player')
       actor.nickname = cleanName(actor.nickname) || undefined

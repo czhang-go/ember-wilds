@@ -53,7 +53,7 @@ export function voiceBus(write: (seat: number, data: string) => void) {
       if (text.length > 16384) return
       try {
         const [tag, id, op, data, stun] = JSON.parse(text)
-        if (tag !== 'voice' || !Number.isInteger(id) || id < 1 || id > 5 || typeof data !== 'string')
+        if (tag !== 'voice' || !Number.isInteger(id) || id < 1 || id > 9 || typeof data !== 'string')
           return
         if (!['join', 'leave', 'retry', 'offer', 'answer'].includes(op)) return
         if (op === 'offer' || op === 'answer') {

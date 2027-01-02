@@ -1,3 +1,5 @@
+import { desktopHost } from './device'
+import { worlds, readSave, type Save } from './saves'
 import { normalizeCode } from './roomCode'
 import type { Game } from './simulation'
 import type { Room } from './room'
@@ -49,7 +51,7 @@ export function lobby(
             (o) => playerTag(o) + ' ' + tr(heroes[o.hero].name) + (p === o ? t('（你）', ' (you)') : ''),
           )
           .join('   ·   ')
-      : t('2–4 人合作守营', '2–4 players · Protect the fire'),
+      : t('普通房 2–4 人 · 电脑专用房最多 8 人', '2–4 players · Up to 8 with a host PC'),
     info,
   )
   el(
@@ -235,6 +237,12 @@ export function lobby(
     const input = dlg.querySelector<HTMLInputElement>('#room-input')
     if (input && lastCode) input.value = lastCode
     const errors: Record<string, string> = {
+      duplicate: t(
+        '这个角色已在线。刚断线请稍等几秒再加入。',
+        'Already in the game. Wait a few seconds and try again.',
+      ),
+      save: t('存档无法载入，请检查版本。', 'Can’t load this save.'),
+      storage: t('无法保存角色身份，请允许网站存储数据。', 'Allow site storage to keep your hero.'),
       missing: t('找不到房间，请核对网址和房间码。', 'Room not found. Check the site and code.'),
       full: t('房间已满，等有空位再试。', 'Room full. Try again later.'),
       host: t(
@@ -269,22 +277,84 @@ export function lobby(
       }
     })
     if (initial) {
-      button('dedicated', t('创建专用房间', 'Host only'), async () => {
-        busyCode()
-        try {
-          await room.makeCode(true)
-          if (current()) created()
-        } catch (e) {
-          codeError(e)
+      if (desktopHost) {
+        const limit = el('select')
+        limit.id = 'capacity'
+        limit.setAttribute('aria-label', t('专用房人数上限', 'Host player limit'))
+        for (const n of [4, 6, 8])
+          el(
+            'option',
+            t('专用房 · 最多 ' + n + ' 人', 'Host only · Up to ' + n + ' players'),
+            limit,
+          ).value = String(n)
+        limit.value = '8'
+        async function host(file?: Save) {
+          if (!current()) return
+          busyCode()
+          try {
+            await room.makeCode(true, Number(limit.value), file)
+            if (current()) created()
+          } catch (e) {
+            codeError(e)
+          }
         }
-      })
-      el(
-        'small',
-        t(
-          '这台设备只运行游戏和监控，最多 4 人从其他设备加入。',
-          'This device runs the game and shows stats. Up to 4 players can join from other devices.',
-        ),
-      )
+        button('dedicated', t('创建专用房间', 'Host only'), () => void host())
+        el(
+          'small',
+          t(
+            '本机只负责运行世界。每天自动保存，玩家用原浏览器和当前房间码找回角色。',
+            'This PC runs the world. Saves each game day. Rejoin with the same browser and the current code.',
+          ),
+        )
+        const saved = el('details')
+        el('summary', t('继续游戏 · 导入存档', 'Load game or import'), saved)
+        const list = el('div', '', saved)
+        saved.ontoggle = async () => {
+          if (!saved.open) return
+          try {
+            const all = await worlds()
+            list.replaceChildren()
+            if (!all.length) el('small', t('本机暂无存档', 'No games saved here'), list)
+            for (const file of all) {
+              const b = el(
+                'button',
+                new Date(file.date).toLocaleString() +
+                  ' · ' +
+                  file.data.capacity +
+                  t(' 人', ' players') +
+                  ' · ' +
+                  Math.floor(file.data.time / 60) +
+                  t(' 分钟', ' min'),
+                list,
+              )
+              b.onclick = () => void host(file)
+            }
+          } catch {
+            list.textContent = t('无法读取本地存档', 'Can’t read saves')
+          }
+        }
+        const label = el(
+          'label',
+          t(
+            '只导入自己的备份。再次保存将更新同一世界。',
+            'Use your own backup. Saving updates this world.',
+          ),
+          saved,
+        )
+        const file = el('input', '', label)
+        file.type = 'file'
+        file.accept = '.json'
+        file.onchange = async () => {
+          const f = file.files?.[0]
+          if (!f) return
+          try {
+            if (f.size > 8000000) throw Error()
+            await host(readSave(await f.text()))
+          } catch {
+            msg.textContent = t('存档损坏或版本不匹配', 'Bad save or wrong version')
+          }
+        }
+      }
       const row = el('div')
       row.className = 'join-code-row'
       const input = el('input', '', row)
@@ -349,7 +419,7 @@ export function lobby(
   function showCode(code: string) {
     const panel = el('div')
     panel.className = 'code-card'
-    el('small', t('房间码', 'Room code') + ' · ' + party.length + '/4', panel)
+    el('small', t('房间码', 'Room code') + (room.dedicated ? '' : ' · ' + party.length + '/4'), panel)
     const number = el('output', code, panel)
     number.id = 'room-code'
     const status = el(
@@ -361,7 +431,7 @@ export function lobby(
     status.setAttribute('role', 'status')
     el(
       'small',
-      party.length >= 4
+      party.length >= game.raw().capacity
         ? t('房间已满', 'Room full')
         : t(
             '朋友打开同一网址，在「好友联机」输入这个码即可加入。',
@@ -424,10 +494,44 @@ export function lobby(
       })
     }
     el('div').id = 'server-stats'
+    const tools = el('div')
+    tools.className = 'host-tools'
+    if (!game.raw().over) {
+      const save = el('button', t('立即存档', 'Save now'), tools)
+      save.id = 'save-world'
+      save.onclick = async () => {
+        save.disabled = true
+        msg.textContent = (await room.save())
+          ? t('已保存在本机', 'Saved on this PC')
+          : t('保存失败，请导出备份', 'Save failed. Export a copy.')
+        save.disabled = false
+      }
+      el('button', t('导出备份', 'Export'), tools).onclick = () => {
+        const data = room.backup()
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }))
+        a.download = 'ember-' + data.date + '.json'
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+      }
+      const pause = el('button', room.paused ? t('继续', 'Resume') : t('暂停', 'Pause'), tools)
+      pause.onclick = () => {
+        room.pause()
+        pause.textContent = room.paused ? t('继续', 'Resume') : t('暂停', 'Pause')
+      }
+    }
     showMetrics(room, game, performance.now(), 0, 0)
     const stop = button('leave', t('关闭专用房间', 'Close room'), () => {
       stop.textContent = t('再次点击确认结束所有人的游戏', 'Tap again to end the game for everyone')
-      stop.onclick = exit
+      stop.onclick = async () => {
+        stop.disabled = true
+        if (!game.raw().over && !(await room.save())) {
+          msg.textContent = t('保存失败，请先导出备份。', 'Save failed. Export a copy first.')
+          stop.textContent = t('不保存，直接关闭', 'Close without saving')
+          stop.disabled = false
+          stop.onclick = exit
+        } else exit()
+      }
     })
     return
   }
@@ -475,16 +579,20 @@ export function showMetrics(room: Room, game: Game, now: number, step: number, h
   const s = game.raw()
   const status = s.over
     ? t('游戏结束', 'Game over')
-    : !s.party.length
-      ? t('等待玩家 · 已暂停', 'Waiting · Paused')
-      : t('第 ' + s.day + ' 天', 'Day ' + s.day)
+    : room.paused
+      ? t('主机已暂停', 'Paused by host')
+      : !s.party.length
+        ? t('等待玩家 · 已暂停', 'Waiting · Paused')
+        : t('第 ' + s.day + ' 天', 'Day ' + s.day)
   panel.replaceChildren()
   const title = document.createElement('b')
   title.textContent =
     status +
     ' · ' +
     s.party.length +
-    '/4 · ' +
+    '/' +
+    s.capacity +
+    ' · ' +
     t('营火 ', 'Fire ') +
     Math.ceil(Math.max(0, s.base.hp)) +
     '/' +
@@ -492,7 +600,18 @@ export function showMetrics(room: Room, game: Game, now: number, step: number, h
   const cost = document.createElement('p')
   cost.textContent =
     t('房主模拟 ', 'Host ') + hz + ' Hz · ' + t('每帧平均计算 ', 'Avg. step ') + step.toFixed(2) + ' ms'
-  panel.append(title, cost)
+  const { savedAt, saveFailed, upload } = room.status
+  const line = document.createElement('p')
+  line.textContent =
+    t('游戏上传 ', 'Game upload ') +
+    upload.toFixed(2) +
+    ' Mbps · ' +
+    (saveFailed
+      ? t('存档失败', 'Save failed')
+      : savedAt
+        ? t('已存档 ', 'Saved ') + new Date(savedAt).toLocaleTimeString()
+        : t('尚未存档', 'Not saved yet'))
+  panel.append(title, cost, line)
   const table = document.createElement('table')
   function row(values: string[], head = false) {
     const tr = table.insertRow()

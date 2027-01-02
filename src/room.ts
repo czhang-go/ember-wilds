@@ -1,3 +1,5 @@
+import { DAY_SECONDS } from './simulation'
+import { saveWorld, worldId, type Save } from './saves'
 import { LinkMetrics } from './roomMetrics'
 import { voiceBus, prefix } from './voiceBus'
 import type { JoinStage } from './roomRecovery'
@@ -87,6 +89,8 @@ export async function description(pc: RTCPeerConnection) {
 
 type Link = Wire & {
   online?: boolean
+  code?: string
+  identity?: string
   metrics?: LinkMetrics
   roster?: () => Snapshot['party']
   interval?: number
@@ -100,11 +104,11 @@ type Events = {
   connected: (byCode: boolean) => void
   unlisted: () => void
   listingStatus: (retrying: boolean) => void
-  lost: () => void
+  lost: (code?: string) => void
   failed: (sync: boolean) => void
   changed: () => void
 }
-export function createRoom(local: Game, game: Game, events: Events) {
+export function createRoom(local: Game, game: Game, events: Events, desktopHost = false) {
   const links = new Set<Link>()
   let pending: Link | undefined, upstream: Link | undefined
   let manual: (Link & { pc: RTCPeerConnection; signal: Signal }) | undefined
@@ -113,6 +117,30 @@ export function createRoom(local: Game, game: Game, events: Events) {
     lastInput = '',
     busy = false,
     generation = 0
+  let world = '',
+    paused = false,
+    savedAt = 0,
+    saveFailed = false,
+    saveDay = 0,
+    bytes = 0,
+    upload = 0,
+    measured = 0
+  function backup(): Save {
+    return { version: 1, world, date: Date.now(), data: local.checkpoint() }
+  }
+  async function save() {
+    if (!dedicated || local.raw().over) return false
+    try {
+      const file = backup()
+      await saveWorld(file)
+      savedAt = file.date
+      saveFailed = false
+      return true
+    } catch {
+      saveFailed = true
+      return false
+    }
+  }
   let dedicated = false,
     fps = 0,
     frames = 0,
@@ -140,12 +168,14 @@ export function createRoom(local: Game, game: Game, events: Events) {
     } else if (upstream === peer) {
       voice.reset()
       upstream = undefined
+      const reconnect = game.read().hostOnly && !game.read().over ? peer.code : undefined
       Object.assign(game, local)
       local.start()
-      if (notify) events.lost()
+      if (notify) events.lost(reconnect)
     } else {
       voice.leave(peer.id)
       local.leave(peer.id)
+      if (dedicated && notify) void save()
       if (notify) events.changed()
     }
   }
@@ -242,7 +272,7 @@ export function createRoom(local: Game, game: Game, events: Events) {
             }
             return
           }
-          command(local, id, msg)
+          if (!paused || msg?.[0] === 'rename') command(local, id, msg)
         } catch {
           drop(peer)
         }
@@ -312,19 +342,28 @@ export function createRoom(local: Game, game: Game, events: Events) {
       })
     }
   }
-  async function makeCode(server = dedicated) {
+  async function makeCode(server = dedicated, limit = 4, file?: Save) {
+    if (server && !desktopHost) throw Error('desktop')
+    const session = server ? world || file?.world || worldId() : undefined
     if (listing || lookup || pending || upstream) throw Error('busy')
     const controller = (lookup = new AbortController())
     try {
       const entry = await listRoom(
         controller.signal,
-        (wire, hero) => {
+        (wire, hero, key) => {
           if (listing !== entry || local.read().over) return
-          const id = (dedicated ? [2, 3, 4, 5] : [2, 3, 4]).find(
-            (i) => !local.controls(i) && manual?.id !== i,
-          )
-          if (!id || !local.join(id, hero)) return
-          watch({ ...wire, host: true, id, last: performance.now(), timer: 0 })
+          if (dedicated && key) {
+            const old = [...links].find((link) => link.identity === key)
+            if (old) {
+              if (performance.now() - old.last < 2000) return 'duplicate'
+              drop(old)
+            }
+          }
+          const id = dedicated
+            ? local.resume(key ?? '', hero)
+            : [2, 3, 4].find((i) => !local.controls(i) && manual?.id !== i)
+          if (!id || (!dedicated && !local.join(id, hero))) return
+          watch({ ...wire, host: true, identity: key, id, last: performance.now(), timer: 0 })
           events.connected(true)
           return id
         },
@@ -335,13 +374,24 @@ export function createRoom(local: Game, game: Game, events: Events) {
           }
         },
         events.listingStatus,
+        session,
       )
       if (controller.signal.aborted) {
         entry.stop()
         throw Error('cancel')
       }
       if (server && !dedicated) {
-        local.dedicate()
+        try {
+          if (file) local.restore(file.data)
+          else local.dedicate(limit)
+        } catch {
+          entry.stop()
+          local.start()
+          throw Error('save')
+        }
+        world = session!
+        savedAt = file?.date ?? 0
+        saveDay = Math.floor(local.raw().time / DAY_SECONDS)
         dedicated = true
       }
       listing = entry
@@ -358,7 +408,7 @@ export function createRoom(local: Game, game: Game, events: Events) {
         wire.close()
         throw Error('cancel')
       }
-      const peer = { ...wire, host: false, id, last: performance.now(), timer: 0 }
+      const peer = { ...wire, host: false, code, id, last: performance.now(), timer: 0 }
       stage('sync')
       waitFor(peer, 12000)
       watch(peer)
@@ -412,6 +462,18 @@ export function createRoom(local: Game, game: Game, events: Events) {
     }
   }
   async function tick(now: number) {
+    if (dedicated) {
+      if (now - measured >= 1000) {
+        upload = (bytes * 8) / (now - measured) / 1000
+        measured = now
+        bytes = 0
+      }
+      const day = Math.floor(local.raw().time / DAY_SECONDS)
+      if (day !== saveDay) {
+        saveDay = day
+        void save()
+      }
+    }
     if (!links.size) return
     for (const peer of links) {
       if (peer === pending) continue
@@ -447,7 +509,12 @@ export function createRoom(local: Game, game: Game, events: Events) {
       sendMotion(ch, now)
       return
     }
-    if (busy || now - lastFrame < 49) return
+    const interval = paused
+      ? 500
+      : dedicated && links.size > 4
+        ? Math.min(98, 49 + 10 * (links.size - 4))
+        : 49
+    if (busy || now - lastFrame < interval) return
     const ready = [...links].filter(
       (l) => l !== pending && l.channel.readyState === 'open' && l.channel.bufferedAmount < 4096,
     )
@@ -455,13 +522,14 @@ export function createRoom(local: Game, game: Game, events: Events) {
     lastFrame = now
     busy = true
     try {
-      const frame = await pack(snapshot())
+      const frame = await pack(snapshot(paused))
       for (const peer of ready)
         if (peer.channel.readyState === 'open') {
           if (frame.byteLength > 65535) drop(peer)
           else
             try {
               peer.channel.send(frame)
+              if (dedicated) bytes += frame.byteLength
             } catch {
               drop(peer)
             }
@@ -473,13 +541,25 @@ export function createRoom(local: Game, game: Game, events: Events) {
     }
   }
   window.addEventListener('pagehide', () => {
+    if (dedicated) void save()
     if (!upstream) close()
-    else drop(upstream)
+    else drop(upstream, false)
   })
   return {
     voice,
     get voiceParty() {
       return upstream?.roster?.() ?? local.raw().party
+    },
+    save,
+    backup,
+    get status() {
+      return { savedAt, saveFailed, upload }
+    },
+    get paused() {
+      return paused
+    },
+    pause() {
+      if (dedicated) paused = !paused
     },
     get dedicated() {
       return dedicated

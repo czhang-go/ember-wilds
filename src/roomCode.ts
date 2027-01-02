@@ -1,3 +1,4 @@
+import { answer, verify, worldId } from './saves'
 import { keepListing, retryJoin, type JoinStage } from './roomRecovery'
 import type { Peer } from 'peerjs'
 import { roster, type Hero } from './heroes'
@@ -70,9 +71,10 @@ async function register(id: string, signal: AbortSignal) {
 
 export async function listRoom(
   signal: AbortSignal,
-  admit: (wire: Wire, hero: Hero) => number | undefined,
+  admit: (wire: Wire, hero: Hero, key?: string) => number | 'duplicate' | undefined,
   lost: () => void,
   status: (retrying: boolean) => void,
+  world?: string,
 ): Promise<Listing> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = randomCode()
@@ -109,12 +111,25 @@ export async function listRoom(
       const timer = setTimeout(() => conn.close(), 18000)
       conn.on('close', () => clearTimeout(timer))
       conn.once('data', (hello) => {
-        clearTimeout(timer)
         if (!accepting || typeof hello !== 'string' || !roster.includes(hello as Hero))
           return conn.close()
-        const id = admit({ channel: conn.dataChannel, close: () => conn.close() }, hello as Hero)
-        conn.send(id ? String(id) : 'full')
-        if (!id) setTimeout(() => conn.close(), 500)
+        function admitPlayer(key?: string) {
+          clearTimeout(timer)
+          if (!accepting || !conn.open) return conn.close()
+          const id = admit({ channel: conn.dataChannel, close: () => conn.close() }, hello as Hero, key)
+          conn.send(id ? String(id) : 'full')
+          if (!id || id === 'duplicate') setTimeout(() => conn.close(), 500)
+        }
+        if (!world) return admitPlayer()
+        const nonce = worldId()
+        conn.once(
+          'data',
+          (proof) =>
+            void verify(world, nonce, proof as string)
+              .then(admitPlayer)
+              .catch(() => conn.close()),
+        )
+        conn.send('identity:' + world + ':' + nonce)
       })
     })
     return {
@@ -157,7 +172,13 @@ async function dial(target: string, hero: Hero, signal: AbortSignal, stage: (s: 
       if (settled) return
       clear()
       peer.destroy()
-      reject(Error(requested && kind !== 'cancel' && kind !== 'full' ? 'host' : kind))
+      reject(
+        Error(
+          requested && kind !== 'cancel' && kind !== 'full' && kind !== 'storage' && kind !== 'duplicate'
+            ? 'host'
+            : kind,
+        ),
+      )
     }
     function abort() {
       fail('cancel')
@@ -193,13 +214,28 @@ async function dial(target: string, hero: Hero, signal: AbortSignal, stage: (s: 
       }
     })
     conn.once('close', () => fail('timeout'))
-    conn.once('data', (value) => {
+    let challenged = false
+    function receive(value: unknown) {
       if (settled) return
+      if (typeof value === 'string' && value.startsWith('identity:') && value.length < 100) {
+        if (challenged) return fail('host')
+        challenged = true
+        const [, world, nonce] = value.split(':')
+        void answer(world, nonce)
+          .then((proof) => {
+            if (!settled) conn.send(proof)
+          })
+          .catch(() => fail('storage'))
+        return
+      }
+      if (value === 'duplicate') return fail('duplicate')
       if (value === 'full') return fail('full')
-      if (typeof value !== 'string' || !/^[2345]$/.test(value)) return fail('timeout')
+      if (typeof value !== 'string' || !/^[2-9]$/.test(value)) return fail('timeout')
+      conn.off('data', receive)
       clear()
       peer.disconnect()
       resolve({ wire: { channel: conn.dataChannel, close: () => peer.destroy() }, id: Number(value) })
-    })
+    }
+    conn.on('data', receive)
   })
 }

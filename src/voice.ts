@@ -2,7 +2,7 @@ import { description } from './room'
 import type { VoiceBus, VoiceHandler } from './voiceBus'
 
 export type Mode = 'off' | 'listen' | 'push' | 'open'
-export const levels = new Float32Array(6)
+export const levels = new Float32Array(10)
 type Link = {
   pc: RTCPeerConnection
   sender?: RTCRtpSender
@@ -263,11 +263,18 @@ export function voiceChat(bus: VoiceBus, refresh: () => void) {
           ? 'on'
           : 'connecting'
     },
+    volume(id: number, value: number) {
+      const gain = links.get(id)?.gain
+      if (gain && !muted.has(id)) gain.gain.setTargetAtTime(value, gain.context.currentTime, 0.06)
+    },
     mute(id: number) {
       if (muted.has(id)) muted.delete(id)
       else muted.add(id)
       const gain = links.get(id)?.gain
-      if (gain) gain.gain.value = muted.has(id) ? 0 : 1
+      if (gain) {
+        gain.gain.cancelScheduledValues(0)
+        gain.gain.value = muted.has(id) ? 0 : 1
+      }
       refresh()
     },
     resume() {

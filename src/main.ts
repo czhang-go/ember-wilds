@@ -18,7 +18,7 @@ import { drawAtlas, targetAt, huntInfo } from './views/atlas'
 import { sites } from './region'
 import { attacks, drone, growth, vehiclePower, xpRequired } from './combat'
 import { book, species } from './enemies'
-import { mobile } from './device'
+import { mobile, desktopHost } from './device'
 import { touchControls } from './touch'
 import {
   canvas,
@@ -86,68 +86,88 @@ const syncSkills = skillBar(act)
 let initial = !stress && !query.get('trial')
 let invitation = location.hash.startsWith('#join=') ? location.hash.slice(6) : ''
 if (invitation) history.replaceState(null, '', location.pathname + location.search)
-const room = createRoom(local, game, {
-  connected(byCode) {
-    if (room.dedicated) return
-    if (room.guest) applyName(game)
-    active = true
-    speed = 1
-    initial = false
-    invitation = ''
-    if (byCode && !room.guest) {
-      // A later arrival must not interrupt the host's shop or an outstanding link.
-      if (room.waiting || dlg.dataset.page !== 'lobby') return
-      if (game.read().party.length > 2) {
-        if (dlg.open) menu('lobby')
-        return
+const room = createRoom(
+  local,
+  game,
+  {
+    connected(byCode) {
+      if (room.dedicated) return
+      if (room.guest) applyName(game)
+      active = true
+      speed = 1
+      initial = false
+      invitation = ''
+      if (byCode && !room.guest) {
+        // A later arrival must not interrupt the host's shop or an outstanding link.
+        if (room.waiting || dlg.dataset.page !== 'lobby') return
+        if (game.read().party.length > 2) {
+          if (dlg.open) menu('lobby')
+          return
+        }
       }
-    }
-    dlg.close()
-  },
-  listingStatus(retrying) {
-    const zh = retrying ? '正在恢复房间码，已加入的队友可以继续玩。' : '房间码已恢复，朋友可以重新加入。'
-    const english = retrying
-      ? 'Reconnecting the code. Keep playing.'
-      : 'Code back online. Friends can join.'
-    local.report(zh, english)
-    const state = document.getElementById('code-state')
-    if (state) state.textContent = en ? english : zh
-  },
-  unlisted() {
-    const zh = '房间码已离线，请重新创建。已连接的队友可以继续玩。'
-    const english = 'Room code offline. Make a new code. Friends in the game can keep playing.'
-    local.report(zh, english)
-    if (dlg.open && dlg.dataset.page === 'lobby' && !room.waiting) {
-      menu('lobby')
-      el('msg').textContent = en ? english : zh
-    }
-  },
-  lost() {
-    tracked = -1
-    initial = true
-    active = false
-    menu('heroes')
-    el('msg').textContent = en ? 'The host left or the link was lost.' : '房主已离开或连接中断'
-  },
-  failed(sync) {
-    if (dlg.dataset.page === 'lobby') {
-      menu('lobby')
-      if (sync) {
+      dlg.close()
+    },
+    listingStatus(retrying) {
+      const zh = retrying
+        ? '正在恢复房间码，已加入的队友可以继续玩。'
+        : '房间码已恢复，朋友可以重新加入。'
+      const english = retrying
+        ? 'Reconnecting the code. Keep playing.'
+        : 'Code back online. Friends can join.'
+      local.report(zh, english)
+      const state = document.getElementById('code-state')
+      if (state) state.textContent = en ? english : zh
+    },
+    unlisted() {
+      const zh = '房间码已离线，请重新创建。已连接的队友可以继续玩。'
+      const english = 'Room code offline. Make a new code. Friends in the game can keep playing.'
+      local.report(zh, english)
+      if (dlg.open && dlg.dataset.page === 'lobby' && !room.waiting) {
+        menu('lobby')
+        el('msg').textContent = en ? english : zh
+      }
+    },
+    lost(code) {
+      tracked = -1
+      initial = true
+      active = false
+      if (code) {
+        menu('lobby')
+        const input = document.querySelector<HTMLInputElement>('#room-input')
+        if (input) {
+          input.value = code
+          el('join-code').textContent = en ? 'Rejoin' : '重新连接'
+          el('msg').textContent = en
+            ? 'Link lost. Rejoin or enter the new code.'
+            : '连接中断，请重新连接或输入新房间码。'
+          input.focus()
+          return
+        }
+      }
+      menu('heroes')
+      el('msg').textContent = en ? 'The host left or the link was lost.' : '房主已离开或连接中断'
+    },
+    failed(sync) {
+      if (dlg.dataset.page === 'lobby') {
+        menu('lobby')
+        if (sync) {
+          el('msg').textContent = en
+            ? 'Connected, but no game data. Ask the host to keep the game on screen.'
+            : '连接已建立，但未收到游戏画面。请房主保持游戏在前台，再试一次。'
+          return
+        }
         el('msg').textContent = en
-          ? 'Connected, but no game data. Ask the host to keep the game on screen.'
-          : '连接已建立，但未收到游戏画面。请房主保持游戏在前台，再试一次。'
-        return
+          ? 'Link expired or blocked. Try a new link on the same Wi-Fi.'
+          : '邀请已过期或网络无法直连，请尝试同一 Wi-Fi 并重新邀请。'
       }
-      el('msg').textContent = en
-        ? 'Link expired or blocked. Try a new link on the same Wi-Fi.'
-        : '邀请已过期或网络无法直连，请尝试同一 Wi-Fi 并重新邀请。'
-    }
+    },
+    changed() {
+      if (room.dedicated) return
+      if (dlg.open && dlg.dataset.page === 'lobby' && !room.waiting) menu('lobby')
+    },
   },
-  changed() {
-    if (room.dedicated) return
-    if (dlg.open && dlg.dataset.page === 'lobby' && !room.waiting) menu('lobby')
-  },
-})
+  desktopHost,
+)
 const syncVoice = voiceUI(room, game, dlg)
 dlg.addEventListener('close', () => {
   if (!dlg.open) {
@@ -604,7 +624,7 @@ function menu(page = 'craft', selected?: Hero) {
       const teamButton = btn(
         partyLabel(),
         room.connected
-          ? (en ? 'Team · ' : '队伍 · ') + game.read().party.length + '/4'
+          ? (en ? 'Team · ' : '队伍 · ') + game.read().party.length + '/' + (game.read().capacity ?? 4)
           : en
             ? 'Invite a friend'
             : '邀请好友加入本局',
@@ -1020,7 +1040,7 @@ function frame(now: number) {
     dt = Math.min(0.06, elapsed / 1000)
   prev = now
   if (room.dedicated) {
-    if (room.connected && !game.raw().over) {
+    if (room.connected && !room.paused && !game.raw().over) {
       const before = performance.now()
       const steps = Math.max(1, Math.ceil(dt * 90))
       for (let i = 0; i < steps; i++) game.update(dt / steps)

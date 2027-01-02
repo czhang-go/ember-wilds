@@ -45,3 +45,46 @@ test('RTT samples reject stale echoes, smooth jitter and expire', () => {
   assert.deepEqual(m.read(1050), { fps: 52, ping: 30, jitter: 10 })
   assert.equal(m.read(5000), undefined)
 })
+
+import { readSave, worldId } from '../src/saves'
+test('eight seats, no duplicate profiles, offline units keep their owner and survive JSON backup', () => {
+  const game = createGame()
+  assert.throws(() => game.checkpoint())
+  game.dedicate(8)
+  for (let i = 2; i <= 9; i++) assert.equal(game.resume('player' + i, 'mage'), i)
+  assert.equal(game.resume('ninth', 'mage'), undefined)
+  assert.equal(decoder(game.ecs.nodes, 9)(encoder(game)()).party.length, 8)
+  const s = game.raw()
+  s.party[0].bag[0] = 555
+  s.party[0].lv = 9
+  s.base.hp = 230
+  s.nodes[1].hp = 0
+  s.nodes[1].regrow = 70
+  game.ecs.world.add({ type: '战', owner: 2, x: 0, y: 0, hp: 30, max: 30, companion: true, cd: 1 })
+  game.ecs.world.add({ type: '墙', owner: 2, x: 150, y: 150, hp: 40, max: 40, building: true })
+  game.leave(2)
+  assert.equal(game.resume('player3', 'mage'), undefined)
+  assert.equal(game.resume('ninth', 'guard'), 2)
+  assert.notEqual(s.party.at(-1)!.bag[0], 555)
+  assert.equal(s.helpers.length, 0)
+  assert.notEqual(s.builds[0].owner, 2)
+  game.update(0.01)
+  const file = { version: 1, world: worldId(), date: Date.now(), data: game.checkpoint() }
+  const loaded = createGame()
+  loaded.restore(readSave(JSON.stringify(file)).data)
+  const r = loaded.raw()
+  assert.equal(r.party.length, 0)
+  assert.equal(r.time, game.raw().time)
+  assert.equal(r.base.hp, 230)
+  assert.equal(r.nodes[1].regrow, s.nodes[1].regrow)
+  assert.deepEqual(r.gates, s.gates)
+  assert.equal(loaded.resume('ninth', 'mage'), 2)
+  assert.equal(loaded.resume('player2', 'guard'), 3)
+  assert.equal(r.party[1].hero, 'mage')
+  assert.equal(r.party[1].lv, 9)
+  assert.equal(r.party[1].bag[0], 555)
+  assert.equal(r.helpers[0].owner, 3)
+  assert.equal(r.builds[0].owner, 3)
+  loaded.update(0.01)
+  assert.throws(() => readSave(JSON.stringify({ ...file, version: 42 })))
+})

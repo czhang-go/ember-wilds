@@ -24,6 +24,8 @@ export function voiceUI(room: Room, game: Game, dialog: HTMLDialogElement) {
   document.body.append(root)
   const chat = voiceChat(room.voice, refresh)
   const words = (cn: string, english: string) => (en ? english : cn)
+  let nearby = false,
+    lastMix = 0
   let key = '',
     finger: number | undefined
   function refresh() {
@@ -85,6 +87,15 @@ export function voiceUI(room: Room, game: Game, dialog: HTMLDialogElement) {
                   )
     panel.append(hint)
     if (mode !== 'off') {
+      if (game.read().hostOnly) {
+        const near = button(words('只听附近队友', 'Hear nearby players only'), 'voice-near', panel)
+        near.setAttribute('aria-pressed', String(nearby))
+        near.onclick = () => {
+          nearby = !nearby
+          if (!nearby) for (const player of room.voiceParty) chat.volume(player.seat, 1)
+          refresh()
+        }
+      }
       const party = room.voiceParty,
         p = game.read().p
       for (const other of party) {
@@ -166,6 +177,7 @@ export function voiceUI(room: Room, game: Game, dialog: HTMLDialogElement) {
   function leave() {
     release()
     panel.hidden = true
+    nearby = false
     chat.stop()
     key = ''
   }
@@ -181,6 +193,18 @@ export function voiceUI(room: Room, game: Game, dialog: HTMLDialogElement) {
       else refresh()
     }
     if (hidden) return
+    if (nearby && chat.mode !== 'off' && performance.now() - lastMix >= 200) {
+      lastMix = performance.now()
+      const me = game.read().p
+      for (const other of room.voiceParty) {
+        if (other.seat === me.seat) continue
+        const d = Math.hypot(other.x - me.x, other.y - me.y)
+        chat.volume(
+          other.seat,
+          game.read().visit || other.visit ? 0 : Math.min(1, Math.max(0, (780 - d) / 480)),
+        )
+      }
+    }
     if (dialog.open) {
       release()
       if (!panel.hidden) hide()

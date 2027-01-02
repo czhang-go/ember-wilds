@@ -102,7 +102,7 @@ export function guestMotion(game: Game) {
     const ms = clamp(now - last, 0, 60)
     last = now
     let p = s.p
-    if (pilot && !s.over && age < 300) {
+    if (pilot && !s.paused && !s.over && age < 300) {
       const delta = clamp(150 - age + ms, 0, ms)
       if (delta > 0) {
         history.push({ x, y, from: now - ms, to: now - ms + delta })

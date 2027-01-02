@@ -944,7 +944,18 @@ export function draw(
       const a = screen(actor)
       const x = Math.max(33, Math.min(W - 33, a.x)),
         y = Math.max(33, Math.min(H - 40, a.y - 85 * zoom))
-      const tone = ['', '#82f7dc', '#72e5ff', '#ffadf9', '#b9ff82', '#ffc27d'][actor.seat]
+      const tone = [
+        '',
+        '#82f7dc',
+        '#72e5ff',
+        '#ffadf9',
+        '#b9ff82',
+        '#ffc27d',
+        '#ec98a1',
+        '#a5aaff',
+        '#ffd84b',
+        '#89ffe9',
+      ][actor.seat]
       voiceMeter(actor.seat, x + 21, y)
       bar(x - 19, y, 38, 5, actor.hp / actor.max, tone)
       const far = x !== a.x || a.y < 0 || a.y > H
@@ -1367,6 +1378,10 @@ export function draw(
     }
   } else if (mobile) phoneHUD(state, speed, active, aim)
   else hud(state, speed, active)
+  if (state.paused) {
+    panel(W / 2 - 106, H / 2 - 21, 212, 42)
+    label(en ? 'Paused by host' : '主机已暂停游戏', W / 2, H / 2, 16, gold)
+  }
   return info
 }
 const gold = '#ffd47a',
@@ -1604,7 +1619,8 @@ function hud(state: Snapshot, speed: number, active: boolean) {
   })
   let hot = button(W - 72, 20, 51, 53, 'h')
   panel(W - 72, 20, 51, 53, 12, hot ? gold : '#839476')
-  if (state.party.length > 1) label(state.party.length + '/4', W - 46, 46, 15, mint)
+  if (state.party.length > 1)
+    label(state.party.length + '/' + (state.capacity ?? 4), W - 46, 46, 15, mint)
   else {
     rect(W - 54, 38, 5, 18, cream, 1)
     rect(W - 44, 38, 5, 18, cream, 1)

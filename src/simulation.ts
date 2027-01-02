@@ -259,7 +259,14 @@ export function createGame(
   }
   function guestSeat(id: number, hero: Hero) {
     const actor = makePlayer(hero, id)
-    Object.assign(actor, spawnPoint([0, 0, -85, 80, -80, 85][id], [0, 0, 55, -65, -65, 55][id], 14))
+    Object.assign(
+      actor,
+      spawnPoint(
+        [0, 0, -85, 80, -80, 85, 0, 0, 135, -135][id],
+        [0, 0, 55, -65, -65, 55, 115, -115, 0, 0][id],
+        14,
+      ),
+    )
     const controls: Controls = { keys: {}, held: false, aim: pos(0, 0) }
     return {
       p: actor,
@@ -271,10 +278,19 @@ export function createGame(
       ttl: 0,
     }
   }
-  let dedicated = false
-  function dedicate() {
+  let dedicated = false,
+    capacity = 4
+  // Public keys stay on the server. Negative owner IDs keep offline buildings
+  // distinct even when a new guest takes over the same network seat.
+  type Profile = { owner: number; actor: Player; units: Helper[] }
+  const offline = new Map<string, Profile>()
+  const online = new Map<number, { key: string; owner: number }>()
+  let nextOwner = 0
+  function dedicate(limit = 4) {
+    if (![4, 6, 8].includes(limit)) throw Error('capacity')
     start()
     dedicated = true
+    capacity = limit
     party.length = 0
     world.remove(p)
   }
@@ -284,7 +300,7 @@ export function createGame(
       !Object.hasOwn(heroes, hero) ||
       !Number.isInteger(id) ||
       id < 2 ||
-      id > (dedicated ? 5 : 4) ||
+      id > (dedicated ? capacity + 1 : 4) ||
       guests.has(id)
     )
       return false
@@ -295,9 +311,60 @@ export function createGame(
     say('P' + id + ' 加入了队伍', 'P' + id + ' joined')
     return true
   }
+  function resume(key: string, hero: Hero) {
+    if (!dedicated || !key || [...online.values()].some((a) => a.key === key)) return
+    const saved = offline.get(key)
+    const id = Array.from({ length: capacity }, (_, i) => i + 2).find((i) => !guests.has(i))
+    if (!id || !join(id, saved?.actor.hero ?? hero)) return
+    const owner = saved?.owner ?? --nextOwner
+    online.set(id, { key, owner })
+    if (saved) {
+      const actor = guests.get(id)!.p
+      Object.assign(actor, saved.actor, { seat: id })
+      for (const unit of saved.units) world.add({ ...unit, owner: id })
+      for (const wall of builds) if (wall.owner === owner) wall.owner = id
+      offline.delete(key)
+    }
+    return id
+  }
+  function profile(actor: Player, owner: number): Profile {
+    // A checkpoint ends transient actions and any private portal encounter.
+    const safe = actor === driver ? spawnPoint(85, 55, 14) : pos(actor.x, actor.y)
+    return {
+      owner,
+      actor: {
+        ...actor,
+        ...safe,
+        visit: undefined,
+        work: null,
+        swing: null,
+        bolts: [],
+        spines: [],
+        fields: [],
+        fireballs: [],
+        link: undefined,
+        boosted: false,
+        targeting: null,
+        clicked: false,
+        queue: 0,
+        vx: 0,
+        vy: 0,
+      },
+      units: helpers
+        .filter((h) => h.owner === actor.seat)
+        .map((h) => ({ ...h, scout: h.scout && { ...h.scout, target: undefined } })),
+    }
+  }
   function leave(id: number) {
     const seat = guests.get(id)
     if (!seat) return
+    const member = online.get(id)
+    if (member) {
+      offline.set(member.key, profile(seat.p, member.owner))
+      online.delete(id)
+      for (const unit of [...helpers]) if (unit.owner === id) world.remove(unit)
+      for (const wall of builds) if (wall.owner === id) wall.owner = member.owner
+    }
     if (driver === seat.p) {
       if (tank && (tank.crossing || tank.flying || tank.lift || water(tank.x, tank.y))) park(tank)
       driver = null
@@ -328,6 +395,10 @@ export function createGame(
   }
   function start(hero: Hero = 'ranger') {
     dedicated = false
+    capacity = 4
+    offline.clear()
+    online.clear()
+    serial = nextOwner = 0
     world.clear()
     input.keys = {}
     input.held = false
@@ -740,8 +811,8 @@ export function createGame(
     nextRaid = RAID_TIMES[round] ?? Infinity
     if (boss) enemy(-910, 0, '王', true)
     const wave = waves[round - 1]
-    for (let i = 0; i < wave.length; i++)
-      enemy(i % 3 === 2 ? 900 : -780 - i * 48, i % 3 === 1 ? 590 : i * 15, wave[i], true)
+    for (let i = 0; i < wave.length + (dedicated ? Math.max(0, party.length - 4) * 2 : 0); i++)
+      enemy(i % 3 === 2 ? 900 : -780 - i * 48, i % 3 === 1 ? 590 : i * 15, wave[i % wave.length], true)
     if (boss) say('裂角兽王从西岸来袭！')
     else say('第 ' + round + ' 关　兽群正在逼近营火', `Wave ${round} · Protect the fire!`)
   }
@@ -994,8 +1065,9 @@ export function createGame(
     for (let i = drops.length - 1; i >= 0; i--) if (time - drops[i].born >= dropLife) drops.splice(i, 1)
     if (fallen.length) fallen = fallen.filter((f) => (f.age += dt) < f.duration)
     fx = fx.filter((f) => (f.life -= dt) > 0)
+    const regrowth = dt * (1 + (dedicated ? Math.max(0, party.length - 4) * 0.1 : 0))
     for (let o of nodes)
-      if (!o.hp && (o.regrow -= dt) <= 0) {
+      if (!o.hp && (o.regrow -= o.crystal ? dt : regrowth) <= 0) {
         if (
           party.some((player) => overlaps(player, o, 25)) ||
           mobs.some((m) => overlaps(m, o, 16)) ||
@@ -2005,11 +2077,65 @@ export function createGame(
       p.clicked = true
     }
   }
+  function checkpoint() {
+    if (!dedicated || over) throw Error('inactive')
+    const profiles = new Map(offline)
+    for (const [id, member] of online) profiles.set(member.key, profile(guests.get(id)!.p, member.owner))
+    const vehicle = tank && { ...tank }
+    if (vehicle && driver) park(vehicle)
+    return structuredClone({
+      capacity,
+      time,
+      round,
+      nextNight,
+      nextValley,
+      serial,
+      seed: rand.state(),
+      kills,
+      won,
+      base,
+      gates,
+      respawns,
+      drops,
+      looted: [...looted],
+      resources: nodes.map((n) => [n.hp, n.regrow]),
+      profiles: [...profiles],
+      nextOwner,
+      tank: vehicle,
+      builds: builds.map((b) => ({ ...b, owner: online.get(b.owner ?? 0)?.owner ?? b.owner })),
+      mobs: mobs.map((m) => ({
+        ...m,
+        path: undefined,
+        route: undefined,
+        cast: m.cast && { ...m.cast, ally: undefined },
+      })),
+    })
+  }
+  function restore(data: ReturnType<typeof checkpoint>) {
+    const s = structuredClone(data)
+    dedicate(s.capacity)
+    if (s.resources.length !== nodes.length) throw Error('map')
+    ;({ time, round, nextNight, nextValley, serial, kills, won, gates, nextOwner, tank } = s)
+    nextRaid = RAID_TIMES[round] ?? Infinity
+    rand = randomStream(s.seed)
+    Object.assign(base, s.base)
+    respawns.splice(0, respawns.length, ...s.respawns)
+    drops.push(...s.drops)
+    for (const name of s.looted) looted.add(name)
+    for (const [key, record] of s.profiles) offline.set(key, record)
+    for (const [i, node] of nodes.entries()) [node.hp, node.regrow] = s.resources[i]
+    for (const m of [...mobs]) world.remove(m)
+    for (const obj of [...s.mobs, ...s.builds]) world.add(obj)
+    if (tank) world.add(tank)
+  }
   function raw() {
     return {
       p,
       base,
       workshop,
+      capacity,
+      paused: false,
+      hostOnly: dedicated,
       bag: p.bag,
       arena,
       nodes: arena ? arenaNodes : nodes,
@@ -2052,6 +2178,9 @@ export function createGame(
     gateAction,
     movePlayer,
     dedicate,
+    resume,
+    checkpoint,
+    restore,
     join,
     leave,
     asGuest,

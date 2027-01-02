@@ -5,6 +5,10 @@ export const mobile =
     ? matchMedia('(pointer: coarse)').matches ||
       (navigator.maxTouchPoints > 0 && Math.min(innerWidth, innerHeight) < 1024)
     : override === '1'
+export const desktopHost =
+  !mobile &&
+  !matchMedia('(pointer: coarse)').matches &&
+  !(navigator.maxTouchPoints > 0 && Math.min(innerWidth, innerHeight) < 1024)
 document.documentElement.classList.toggle('mobile', mobile)
 
 // A pinch can start on one control and end on another. Keep Pointer Events

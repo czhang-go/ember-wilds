@@ -17,10 +17,12 @@ export function nearest<T extends Point>(a: Point, list: readonly T[], r = Infin
   return b
 }
 export function randomStream(seed: number) {
-  return () => {
+  const next = () => {
     seed = (seed * 16807) % 2147483647
     return seed / 2147483647
   }
+  next.state = () => seed
+  return next
 }
 export function along(a: Point, b: Point, t: number) {
   return pos(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
