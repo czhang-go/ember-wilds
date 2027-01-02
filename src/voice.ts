@@ -2,7 +2,7 @@ import { description } from './room'
 import type { VoiceBus, VoiceHandler } from './voiceBus'
 
 export type Mode = 'off' | 'listen' | 'push' | 'open'
-export const levels = new Float32Array(5)
+export const levels = new Float32Array(6)
 type Link = {
   pc: RTCPeerConnection
   sender?: RTCRtpSender

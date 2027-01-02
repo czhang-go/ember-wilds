@@ -318,7 +318,7 @@ export function decoder(nodes: Resource[], id: number) {
         !['shot', 'triple'].includes(actor.rangedWeapon) ||
         !Number.isInteger(actor.seat) ||
         actor.seat < 1 ||
-        actor.seat > 4
+        actor.seat > 5
       )
         throw Error('Bad player')
       actor.nickname = cleanName(actor.nickname) || undefined

@@ -144,3 +144,34 @@ dialog[data-page='lobby'] #info b {
 #items #stop-code {
   background: transparent;
 }
+#server-stats {
+  background: #091c20;
+  border: 1px solid #44716a;
+  border-radius: 12px;
+  padding: 14px;
+  color: #a5efdc;
+  font: 14px/1.5 system-ui;
+  font-variant-numeric: tabular-nums;
+}
+#server-stats p {
+  margin: 4px 0 10px;
+  color: #ffdc93;
+}
+#server-stats table {
+  width: 100%;
+  text-align: right;
+  border-collapse: collapse;
+}
+#server-stats :is(th, td) {
+  padding: 6px 2px;
+  border-top: 1px solid #284647;
+}
+#server-stats :is(th, td):first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+  width: 32%;
+}
+#server-stats th {
+  font-size: 12px;
+  color: #cde1d7;
+}

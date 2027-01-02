@@ -196,7 +196,7 @@ async function dial(target: string, hero: Hero, signal: AbortSignal, stage: (s: 
     conn.once('data', (value) => {
       if (settled) return
       if (value === 'full') return fail('full')
-      if (typeof value !== 'string' || !/^[234]$/.test(value)) return fail('timeout')
+      if (typeof value !== 'string' || !/^[2345]$/.test(value)) return fail('timeout')
       clear()
       peer.disconnect()
       resolve({ wire: { channel: conn.dataChannel, close: () => peer.destroy() }, id: Number(value) })

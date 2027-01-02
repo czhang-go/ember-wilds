@@ -269,6 +269,22 @@ export function lobby(
       }
     })
     if (initial) {
+      button('dedicated', t('创建专用房间', 'Host only'), async () => {
+        busyCode()
+        try {
+          await room.makeCode(true)
+          if (current()) created()
+        } catch (e) {
+          codeError(e)
+        }
+      })
+      el(
+        'small',
+        t(
+          '这台设备只运行游戏和监控，最多 4 人从其他设备加入。',
+          'This device runs the game and shows stats. Up to 4 players can join from other devices.',
+        ),
+      )
       const row = el('div')
       row.className = 'join-code-row'
       const input = el('input', '', row)
@@ -370,6 +386,7 @@ export function lobby(
       }
     })
     panel.append(copy)
+    if (room.dedicated) return
     button('stop-code', t('关闭房间码', 'Turn off code'), () => {
       room.unlist()
       reset()
@@ -381,6 +398,38 @@ export function lobby(
         'Anyone with the code can join. Turning it off keeps your team in the game.',
       ),
     )
+  }
+  if (room.dedicated) {
+    dlg.querySelector('h2')!.textContent = t('专用房间', 'Host only')
+    info.replaceChildren()
+    el(
+      'small',
+      t(
+        '请保持此页在前台，电脑不要休眠。空房自动暂停。数据每秒更新，— 表示暂无数据。',
+        'Keep this tab on screen and the computer awake. Empty rooms pause. Stats update each second. — means no data yet.',
+      ),
+      info,
+    )
+    if (room.code) showCode(room.code)
+    else if (!game.raw().over) {
+      const retry = button('restore', t('重新创建房间码', 'Get a new code'), async () => {
+        retry.disabled = true
+        try {
+          await room.makeCode()
+          created()
+        } catch {
+          retry.disabled = false
+          msg.textContent = t('恢复失败，请重试', 'Try again')
+        }
+      })
+    }
+    el('div').id = 'server-stats'
+    showMetrics(room, game, performance.now(), 0, 0)
+    const stop = button('leave', t('关闭专用房间', 'Close room'), () => {
+      stop.textContent = t('再次点击确认结束所有人的游戏', 'Tap again to end the game for everyone')
+      stop.onclick = exit
+    })
+    return
   }
   if (initial && invite) joinForm()
   if (!room.guest && !invite) {
@@ -418,4 +467,45 @@ export function lobby(
         : tr('继续游戏'),
     back,
   )
+}
+
+export function showMetrics(room: Room, game: Game, now: number, step: number, hz: number) {
+  const panel = document.getElementById('server-stats')
+  if (!panel) return
+  const s = game.raw()
+  const status = s.over
+    ? t('游戏结束', 'Game over')
+    : !s.party.length
+      ? t('等待玩家 · 已暂停', 'Waiting · Paused')
+      : t('第 ' + s.day + ' 天', 'Day ' + s.day)
+  panel.replaceChildren()
+  const title = document.createElement('b')
+  title.textContent =
+    status +
+    ' · ' +
+    s.party.length +
+    '/4 · ' +
+    t('营火 ', 'Fire ') +
+    Math.ceil(Math.max(0, s.base.hp)) +
+    '/' +
+    s.base.max
+  const cost = document.createElement('p')
+  cost.textContent =
+    t('房主模拟 ', 'Host ') + hz + ' Hz · ' + t('每帧平均计算 ', 'Avg. step ') + step.toFixed(2) + ' ms'
+  panel.append(title, cost)
+  const table = document.createElement('table')
+  function row(values: string[], head = false) {
+    const tr = table.insertRow()
+    for (const value of values) {
+      const cell = document.createElement(head ? 'th' : 'td')
+      cell.textContent = value
+      tr.append(cell)
+    }
+  }
+  row([t('玩家', 'Player'), 'FPS', 'Ping (ms)', t('抖动 (ms)', 'Jitter (ms)')], true)
+  for (const player of s.party) {
+    const m = room.metrics(player.seat, now)
+    row([playerTag(player), String(m?.fps ?? '—'), String(m?.ping ?? '—'), String(m?.jitter ?? '—')])
+  }
+  panel.append(table)
 }

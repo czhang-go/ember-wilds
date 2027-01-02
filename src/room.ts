@@ -1,3 +1,4 @@
+import { LinkMetrics } from './roomMetrics'
 import { voiceBus, prefix } from './voiceBus'
 import type { JoinStage } from './roomRecovery'
 import { invitationServers, listRoom, findRoom, type Listing, type Wire } from './roomCode'
@@ -86,6 +87,7 @@ export async function description(pc: RTCPeerConnection) {
 
 type Link = Wire & {
   online?: boolean
+  metrics?: LinkMetrics
   roster?: () => Snapshot['party']
   interval?: number
   present?: (state: Snapshot, now: number) => Snapshot
@@ -111,6 +113,10 @@ export function createRoom(local: Game, game: Game, events: Events) {
     lastInput = '',
     busy = false,
     generation = 0
+  let dedicated = false,
+    fps = 0,
+    frames = 0,
+    sampleStart = 0
   const snapshot = encoder(local)
   const voice = voiceBus((seat, data) => {
     const link = seat === 1 ? upstream : [...links].find((o) => o.host && o.id === seat && o !== pending)
@@ -158,6 +164,7 @@ export function createRoom(local: Game, game: Game, events: Events) {
     cancel()
     for (const link of links) drop(link, false)
     voice.reset()
+    dedicated = false
   }
   function link(signal: Signal, host: boolean, iceServers: RTCIceServer[]) {
     if (pending || lookup || upstream || (!host && (links.size || listing))) throw Error('Busy')
@@ -227,7 +234,15 @@ export function createRoom(local: Game, game: Game, events: Events) {
         if (typeof data !== 'string' || data.length > 1536 || ++count > 160) return drop(peer)
         peer.last = now
         try {
-          command(local, id, JSON.parse(data))
+          const msg = JSON.parse(data)
+          if (Array.isArray(msg) && msg[0] === 'metrics') {
+            if (dedicated) {
+              peer.metrics ??= new LinkMetrics()
+              peer.metrics.reply(msg[1], msg[2], now)
+            }
+            return
+          }
+          command(local, id, msg)
         } catch {
           drop(peer)
         }
@@ -245,6 +260,17 @@ export function createRoom(local: Game, game: Game, events: Events) {
       channel.addEventListener('message', async ({ data }) => {
         if (typeof data === 'string' && data.startsWith(prefix)) {
           if (upstream === peer) voice.receive(1, data, true)
+          return
+        }
+        if (typeof data === 'string' && data.length < 64 && data.startsWith('["probe",')) {
+          if (upstream === peer && channel.readyState === 'open') {
+            try {
+              const stamp = JSON.parse(data)[1]
+              if (Number.isFinite(stamp)) channel.send(JSON.stringify(['metrics', stamp, fps]))
+            } catch {
+              /* Ignore invalid samples. */
+            }
+          }
           return
         }
         if (!(data instanceof ArrayBuffer)) return drop(peer)
@@ -270,6 +296,9 @@ export function createRoom(local: Game, game: Game, events: Events) {
               const byCode = manual !== peer
               pending = manual = undefined
               Object.assign(game, client.controls)
+              frames = fps = 0
+              sampleStart = now
+              channel.send('["metrics"]')
               events.connected(byCode)
             }
             data = queued
@@ -283,7 +312,7 @@ export function createRoom(local: Game, game: Game, events: Events) {
       })
     }
   }
-  async function makeCode() {
+  async function makeCode(server = dedicated) {
     if (listing || lookup || pending || upstream) throw Error('busy')
     const controller = (lookup = new AbortController())
     try {
@@ -291,7 +320,9 @@ export function createRoom(local: Game, game: Game, events: Events) {
         controller.signal,
         (wire, hero) => {
           if (listing !== entry || local.read().over) return
-          const id = [2, 3, 4].find((i) => !local.controls(i) && manual?.id !== i)
+          const id = (dedicated ? [2, 3, 4, 5] : [2, 3, 4]).find(
+            (i) => !local.controls(i) && manual?.id !== i,
+          )
           if (!id || !local.join(id, hero)) return
           watch({ ...wire, host: true, id, last: performance.now(), timer: 0 })
           events.connected(true)
@@ -308,6 +339,10 @@ export function createRoom(local: Game, game: Game, events: Events) {
       if (controller.signal.aborted) {
         entry.stop()
         throw Error('cancel')
+      }
+      if (server && !dedicated) {
+        local.dedicate()
+        dedicated = true
       }
       listing = entry
     } finally {
@@ -384,6 +419,16 @@ export function createRoom(local: Game, game: Game, events: Events) {
         drop(peer)
         continue
       }
+      if (peer.metrics && peer.channel.readyState === 'open' && peer.channel.bufferedAmount < 4096) {
+        const probe = peer.metrics.probe(performance.now())
+        if (probe)
+          try {
+            peer.channel.send(probe)
+          } catch {
+            drop(peer)
+            continue
+          }
+      }
       if (peer.host && now - peer.last > 1200) {
         const input = local.controls(peer.id)!
         input.keys = {}
@@ -392,6 +437,12 @@ export function createRoom(local: Game, game: Game, events: Events) {
       }
     }
     if (upstream) {
+      frames++
+      if (now - sampleStart >= 1000) {
+        fps = Math.round((frames * 1000) / (now - sampleStart))
+        sampleStart = now
+        frames = 0
+      }
       const ch = upstream.channel
       sendMotion(ch, now)
       return
@@ -429,6 +480,12 @@ export function createRoom(local: Game, game: Game, events: Events) {
     voice,
     get voiceParty() {
       return upstream?.roster?.() ?? local.raw().party
+    },
+    get dedicated() {
+      return dedicated
+    },
+    metrics(id: number, now: number) {
+      return [...links].find((link) => link.id === id)?.metrics?.read(now)
     },
     makeCode,
     joinCode,

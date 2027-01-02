@@ -259,7 +259,7 @@ export function createGame(
   }
   function guestSeat(id: number, hero: Hero) {
     const actor = makePlayer(hero, id)
-    Object.assign(actor, spawnPoint([0, 0, -85, 80, -80][id], [0, 0, 55, -65, -65][id], 14))
+    Object.assign(actor, spawnPoint([0, 0, -85, 80, -80, 85][id], [0, 0, 55, -65, -65, 55][id], 14))
     const controls: Controls = { keys: {}, held: false, aim: pos(0, 0) }
     return {
       p: actor,
@@ -271,13 +271,20 @@ export function createGame(
       ttl: 0,
     }
   }
+  let dedicated = false
+  function dedicate() {
+    start()
+    dedicated = true
+    party.length = 0
+    world.remove(p)
+  }
   function join(id: number, hero: Hero) {
     if (
       over ||
       !Object.hasOwn(heroes, hero) ||
       !Number.isInteger(id) ||
       id < 2 ||
-      id > 4 ||
+      id > (dedicated ? 5 : 4) ||
       guests.has(id)
     )
       return false
@@ -320,6 +327,7 @@ export function createGame(
     }
   }
   function start(hero: Hero = 'ranger') {
+    dedicated = false
     world.clear()
     input.keys = {}
     input.held = false
@@ -1204,7 +1212,7 @@ export function createGame(
   }
   // A simulation step consumes seconds, including the speed multiplier applied by the host.
   function update(dt: number) {
-    if (over || arena?.result) return
+    if (over || arena?.result || !party.length) return
     for (const actor of party) if (!alive(actor) && actor.reviveAt === undefined) down(actor)
     if (p.visit && party.length === 1) {
       visitTick(dt)
@@ -1231,7 +1239,7 @@ export function createGame(
       else b.boosted = true
     }
     if (p.visit) visitTick(dt)
-    else {
+    else if (!dedicated) {
       spells.update(dt, time)
       if (alive(p)) playerSystem(dt)
     }
@@ -2043,6 +2051,7 @@ export function createGame(
     enterGate,
     gateAction,
     movePlayer,
+    dedicate,
     join,
     leave,
     asGuest,

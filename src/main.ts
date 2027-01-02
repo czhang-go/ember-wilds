@@ -44,7 +44,7 @@ import { alive, dist } from './math'
 import { monitor } from './performance'
 import { loadScenario, loadTrial, tours } from './scenario'
 import { createRoom } from './room'
-import { lobby, partyLabel } from './lobby'
+import { lobby, partyLabel, showMetrics } from './lobby'
 const local = createGame()
 const game = { ...local }
 const query = new URLSearchParams(location.search)
@@ -88,6 +88,7 @@ let invitation = location.hash.startsWith('#join=') ? location.hash.slice(6) : '
 if (invitation) history.replaceState(null, '', location.pathname + location.search)
 const room = createRoom(local, game, {
   connected(byCode) {
+    if (room.dedicated) return
     if (room.guest) applyName(game)
     active = true
     speed = 1
@@ -143,6 +144,7 @@ const room = createRoom(local, game, {
     }
   },
   changed() {
+    if (room.dedicated) return
     if (dlg.open && dlg.dataset.page === 'lobby' && !room.waiting) menu('lobby')
   },
 })
@@ -270,6 +272,7 @@ enter.onclick = () => {
   game.enterGate(id)
 }
 function menu(page = 'craft', selected?: Hero) {
+  if (room.dedicated && page !== 'lobby') return
   if (returnTo && page !== 'arena') page = 'round'
   if (game.read().visit && !game.read().over && page !== 'portal') return
   touch?.reset()
@@ -441,7 +444,7 @@ function menu(page = 'craft', selected?: Hero) {
     }
     return
   }
-  if (page === 'lobby' && !over) {
+  if (page === 'lobby' && (!over || room.dedicated)) {
     el('close').hidden = true
     if (initial) applyName(game)
     lobby(
@@ -463,6 +466,11 @@ function menu(page = 'craft', selected?: Hero) {
         else dlg.close()
       },
       () => {
+        if (room.dedicated) {
+          room.close()
+          location.reload()
+          return
+        }
         const guest = room.guest
         room.close()
         if (guest) {
@@ -856,6 +864,7 @@ dlg.addEventListener(
 )
 el('close').onclick = () => dlg.close()
 dlg.oncancel = (e) => {
+  if (room.dedicated) return e.preventDefault()
   if (dlg.dataset.page === 'arena') {
     e.preventDefault()
     menu(returnTo ? 'round' : initial ? 'heroes' : 'help', practice.hero)
@@ -1003,10 +1012,40 @@ function paint(state = game.read()) {
 }
 let downed = false
 let prev = performance.now()
+let sampled = 0,
+  cycles = 0,
+  totalMs = 0
 function frame(now: number) {
   const elapsed = now - prev,
     dt = Math.min(0.06, elapsed / 1000)
   prev = now
+  if (room.dedicated) {
+    if (room.connected && !game.raw().over) {
+      const before = performance.now()
+      const steps = Math.max(1, Math.ceil(dt * 90))
+      for (let i = 0; i < steps; i++) game.update(dt / steps)
+      totalMs += performance.now() - before
+      cycles++
+      if (game.raw().over) {
+        room.unlist()
+        menu('lobby')
+      }
+    }
+    void room.tick(now)
+    if (now - sampled >= 1000) {
+      showMetrics(
+        room,
+        game,
+        now,
+        totalMs / Math.max(cycles, 1),
+        Math.round((cycles * 1000) / (now - sampled)),
+      )
+      sampled = now
+      totalMs = cycles = 0
+    }
+    requestAnimationFrame(frame)
+    return
+  }
   if (!dlg.open || room.connected) {
     clock += dt
     const before = performance.now()

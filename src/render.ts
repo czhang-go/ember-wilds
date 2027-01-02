@@ -944,7 +944,7 @@ export function draw(
       const a = screen(actor)
       const x = Math.max(33, Math.min(W - 33, a.x)),
         y = Math.max(33, Math.min(H - 40, a.y - 85 * zoom))
-      const tone = ['', '#82f7dc', '#72e5ff', '#ffadf9', '#b9ff82'][actor.seat]
+      const tone = ['', '#82f7dc', '#72e5ff', '#ffadf9', '#b9ff82', '#ffc27d'][actor.seat]
       voiceMeter(actor.seat, x + 21, y)
       bar(x - 19, y, 38, 5, actor.hp / actor.max, tone)
       const far = x !== a.x || a.y < 0 || a.y > H
