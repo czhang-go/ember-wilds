@@ -2,6 +2,8 @@ import {
   scene,
   center,
   denRadius,
+  denCount,
+  denLayout,
   arenaRadius,
   arenaNodes,
   pullTime,
@@ -118,6 +120,7 @@ export function createGame(
     ? { enemy: practice.enemy, health: 0, damage: 0, result: null as 'won' | 'lost' | null }
     : undefined
 
+  const visits = new WeakMap<Player, number>()
   const rooms = new WeakMap<Player, Game>()
   const ecs = registry()
   const { world, nodes, cover, mobs } = ecs
@@ -431,6 +434,7 @@ export function createGame(
         'bag',
       ] as const)
         Object.assign(p, { [key]: visitor[key] })
+      for (const node of denLayout(visitor.visit?.layout)) world.add({ ...node })
       p.bag = visitor.bag.slice()
       p.cooldowns = visitor.cooldowns.slice()
       Object.assign(p, pos(center.x, center.y + 115))
@@ -1033,6 +1037,7 @@ export function createGame(
     dy: number,
     dt: number,
     time: number,
+    step = move,
   ) {
     const airborne = !!machine?.lift
     const length = Math.max(1, Math.hypot(dx, dy))
@@ -1044,7 +1049,7 @@ export function createGame(
     if (!machine && p.fields.some((f) => f.kind === 'haste' || f.kind === 'blink')) speedNow *= 1.45
     if ((p.slowedUntil ?? 0) > time) speedNow *= 0.58
     if (speedNow > 2)
-      move(
+      step(
         p,
         pos(p.x + p.vx * 100, p.y + p.vy * 100),
         dt * speedNow,
@@ -1239,10 +1244,12 @@ export function createGame(
       })
     runUnits(dt, time)
     advanceSpines(dt)
-    if (arena) {
+    if (isolated) {
       for (const m of mobs)
         if (dist(m, center) > roomRadius)
           Object.assign(m, along(center, m, roomRadius / dist(center, m)))
+    }
+    if (arena) {
       if (!alive(p)) {
         arena.result = 'lost'
         return
@@ -1520,6 +1527,11 @@ export function createGame(
     p.fireballs = []
     p.bolts = []
     p.visit = { id, x: gate.x, y: gate.y, age: 0, misses: 0 }
+    if (id === 0) {
+      const entry = visits.get(p) ?? 0
+      p.visit.layout = (gate.seed + 7 * entry + 5 * (p.seat - 1)) % denCount
+      visits.set(p, entry + 1)
+    }
     return true
   }
   function leaveGate() {

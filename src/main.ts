@@ -48,7 +48,7 @@ const game = { ...local }
 const query = new URLSearchParams(location.search)
 const load = Number(query.get('stress'))
 const stress = [50, 200, 500].includes(load) ? load : 0
-let active = !!stress || query.get('trial') === 'valley',
+let active = !!stress || ['valley', 'den'].includes(query.get('trial') ?? ''),
   speed = 1,
   clock = 0
 function setup() {

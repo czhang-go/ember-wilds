@@ -1,3 +1,4 @@
+import { plans } from './denPlans'
 import type { Player, Mob, Effect, Fallen, Point, Resource, Species, Helper } from './ecs'
 import type { Snapshot } from './simulation'
 import { pos, tau } from './math'
@@ -19,12 +20,41 @@ function perimeter(radius: number, count: number): Resource[] {
     }
   })
 }
-export const denNodes = perimeter(denRadius, 36),
-  arenaNodes = perimeter(arenaRadius, 60)
+export const arenaNodes = perimeter(arenaRadius, 60)
+const rim = perimeter(denRadius, 36)
+export const denCount = plans.length
+const layouts = new Map<number, Resource[]>()
+export const denThemes = [
+  { name: '青玉庭', en: 'Jade Garden', floor: 0x315450, light: 0x70efc1, tone: '#92ffdd' },
+  { name: '琥珀殿', en: 'Amber Hall', floor: 0x68483a, light: 0xffbd57, tone: '#ffda88' },
+  { name: '霜星台', en: 'Ice Court', floor: 0x344469, light: 0x82c9ff, tone: '#9bdeff' },
+]
+// The immutable render templates are shared. Each simulation gets private copies.
+export function denLayout(id = 0): Resource[] {
+  const cached = layouts.get(id)
+  if (cached) return cached
+  const nodes = rim.slice()
+  for (const value of plans[id] ?? plans[0]) {
+    const tile = Math.floor(value / 4),
+      kind = value % 4
+    nodes.push({
+      x: center.x + ((tile % 7) - 3) * 54,
+      y: center.y + (Math.floor(tile / 7) - 3) * 54,
+      type: kind === 3 ? '木' : '矿',
+      crystal: kind === 2 ? true : undefined,
+      size: kind === 3 ? 0.58 : kind === 2 ? 0.92 : 0.8,
+      hp: 3,
+      regrow: 0,
+    })
+  }
+  layouts.set(id, nodes)
+  return nodes
+}
 export type DenFrame = { actor: Player; mobs: Mob[]; fx: Effect[]; fallen: Fallen[]; time: number }
 export type Visit = Point & {
   id: number
   age: number
+  layout?: number
   den?: DenFrame
   species?: Species
   ready?: number
@@ -68,7 +98,7 @@ export function scene(s: Snapshot): Snapshot {
     fx: d.fx,
     time: d.time,
     helpers,
-    nodes: denNodes,
+    nodes: denLayout(v.layout),
     builds: [],
     tank: null,
     driver: null,

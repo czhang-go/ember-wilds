@@ -1,5 +1,5 @@
 import { playerTag } from './playerName'
-import { center, arenaRadius, denRadius, pullTime } from './den'
+import { center, arenaRadius, denRadius, denThemes, pullTime } from './den'
 import { weaponName } from './weapons'
 import type { SkillAim } from './skillStick'
 import { bossMagic } from './views/bossMagic'
@@ -618,6 +618,7 @@ export function draw(
     state.drops,
     cameraLift,
     arenaCamera,
+    state.visit?.den ? (state.visit.layout ?? 0) : undefined,
   )
   for (const gate of state.gates) {
     const a = screen(gate)
@@ -664,10 +665,11 @@ export function draw(
     c.restore()
   }
   if (visit?.den || arena) {
+    const tone = denThemes[(visit?.layout ?? 0) % denThemes.length].tone
     const a = screen(center),
       r = (arena ? arenaRadius : denRadius) * zoom
     c.save()
-    c.strokeStyle = arena ? '#ffcf75cc' : '#94ffebbb'
+    c.strokeStyle = arena ? '#ffcf75cc' : tone + 'bb'
     c.lineWidth = 2
     c.beginPath()
     c.ellipse(a.x, a.y, r, r * Y, 0, 0, tau)
@@ -701,7 +703,7 @@ export function draw(
         a.x + Math.cos(t) * r,
         a.y + Math.sin(t) * r * Y - 8 - 6 * Math.sin(clock * 4 + j),
         8,
-        arena ? '#ffc66e' : '#92ffdd',
+        arena ? '#ffc66e' : tone,
       )
     }
     const m = mobs[0]
@@ -1323,6 +1325,15 @@ export function draw(
     bar(x + 48, y + 23, 92, 9, p.hp / p.max, '#ff8477')
     bar(x + 48, y + 34, 92, 6, p.mana / 100, '#64d8ff')
     label(tr('营火') + ' ' + base.hp + '/' + base.max, x + 48, y + 50, 10, cream, 'left')
+    const theme = denThemes[(visit.layout ?? 0) % denThemes.length]
+    panel(x, y + 66, 149, 24, 10, theme.tone)
+    label(
+      (en ? theme.en : theme.name) + '  ·  ' + ((visit.layout ?? 0) + 1),
+      x + 74,
+      y + 78,
+      12,
+      theme.tone,
+    )
     if (!visit.species) {
       const m = mobs[0]
       const help = m?.barrage

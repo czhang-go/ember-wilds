@@ -1,5 +1,5 @@
 import { uploadInstances } from './views/instances'
-import { center, arenaRadius } from './den'
+import { center, arenaRadius, denRadius, denThemes } from './den'
 import { dens, ranks, type Drop } from './hunts'
 import { landmarks } from './views/landmarks'
 import { mobile } from './device'
@@ -198,6 +198,7 @@ export class World {
     drops: Drop[],
     cameraLift = 0,
     arenaFocus?: Point,
+    layout?: number,
   ) {
     const dt = this.last < 0 ? 1 : t - this.last
     this.last = t
@@ -211,7 +212,8 @@ export class World {
     Object.assign(cam, { left: -w / 2, right: w / 2, top: h / 2, bottom: -h / 2 })
     const arena = !!arenaFocus,
       focus = arenaFocus ?? p
-    if (this.scenery[0]?.visible === arena) for (const o of this.scenery) o.visible = !arena
+    const outdoors = !arena && layout === undefined
+    if (this.scenery[0]?.visible !== outdoors) for (const o of this.scenery) o.visible = outdoors
     const level = height(focus.x, focus.y) + cameraLift
     cam.position.set(focus.x, level + 2200 * this.pitch, focus.y + 2200 * Math.sqrt(1 - this.pitch ** 2))
     cam.lookAt(focus.x, level, focus.y)
@@ -270,7 +272,38 @@ export class World {
         }
       }
     }
-    this.updateLandmarks(t, looted, !arena)
+    if (layout !== undefined) {
+      const theme = denThemes[layout % denThemes.length]
+      this.place(center)
+      for (let x = -5; x <= 5; x++)
+        for (let y = -5; y <= 5; y++) {
+          if (Math.hypot(x, y) > 5.55) continue
+          this.add(
+            'box',
+            (x + y) % 2 ? theme.floor : theme.floor + 0x050707,
+            48 * x,
+            0,
+            48 * y,
+            47,
+            2,
+            47,
+          )
+        }
+      // Concentric stonework and an inset compass mark the capture spot.
+      for (let i = 0; i < 48; i++) {
+        const angle = (i * pi) / 24
+        this.place(center, angle)
+        this.add('box', 0x28353d, 0, 2, denRadius, 32, 4, 14)
+        this.add('box', theme.light, 0, 4, denRadius, 28, 1, 2)
+        this.add('box', theme.light, 0, 1, 62, 8, 1, 1.5)
+        if (i % 6) continue
+        this.add('box', theme.light, 0, 1, 39, 13, 1, 13, 0, pi / 4)
+        this.add('box', theme.light, 0, 1, 74, 3, 1, 34)
+        this.add('box', theme.floor, 0, 6, denRadius, 22, 12, 22, 0, pi / 4)
+        this.add('shard', theme.light, 0, 20 + 3 * sin(2 * t + i), denRadius, 11, 20, 11)
+      }
+    }
+    this.updateLandmarks(t, looted, outdoors)
     for (const [id, d] of dens.entries()) {
       if (Math.abs(d.x - p.x) > w * 0.5 + 170 || Math.abs(d.y - p.y) > (h / this.pitch) * 0.5 + 230)
         continue

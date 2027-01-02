@@ -28,6 +28,7 @@
     "prettier": "^3.10.3",
     "tsx": "^4.23.18",
     "typescript": "~5.9.3",
-    "vite": "^6.4.1"
+    "vite": "^6.4.1",
+    "wavefunctioncollapse": "2.1.0"
   }
 }

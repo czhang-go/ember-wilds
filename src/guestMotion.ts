@@ -1,7 +1,10 @@
+import { center, denRadius } from './den'
+import { registry } from './ecs'
+import { navigation, type Navigator } from './navigation'
 import type { Game, Snapshot } from './simulation'
 import type { Mob, Player, Point } from './ecs'
 import { changingAltitude, shifting } from './mechs'
-import { clamp, dist, pos, tau } from './math'
+import { along, clamp, dist, pos, tau } from './math'
 
 // Only the camera and rendered actors use these poses. Game.read() remains authoritative.
 export function guestMotion(game: Game) {
@@ -16,13 +19,30 @@ export function guestMotion(game: Game) {
   let pilot: Player | undefined
   let error = pos(0, 0)
   let riding = false
+  let room: Navigator | undefined
+  let layout: number | undefined
   function advance(p: Player, s: Snapshot, x: number, y: number, ms: number) {
     const machine = s.riding ? s.tank : null
     const n = Math.ceil(ms / 10)
-    for (let i = 0; i < n; i++) game.movePlayer(p, machine, x, y, ms / n / 1000, s.time)
+    for (let i = 0; i < n; i++) {
+      game.movePlayer(p, machine, x, y, ms / n / 1000, s.time, room?.move)
+      if (room && dist(p, center) > denRadius)
+        Object.assign(p, along(center, p, denRadius / dist(p, center)))
+    }
   }
   function receive(s: Snapshot, now: number, ack?: number) {
-    const reset = !arrived || now - arrived > 300 || riding !== s.riding || s.over
+    const id = s.visit?.den ? (s.visit.layout ?? 0) : undefined
+    const changed = layout !== id
+    if (changed) {
+      layout = id
+      room = undefined
+      if (id !== undefined) {
+        const ecs = registry()
+        for (const node of s.nodes) ecs.world.add({ ...node })
+        room = navigation(ecs)
+      }
+    }
+    const reset = changed || !arrived || now - arrived > 300 || riding !== s.riding || s.over
     span = reset ? 50 : clamp(span * 0.8 + (now - arrived) * 0.2, 35, 100)
     arrived = now
     riding = s.riding
