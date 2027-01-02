@@ -1,5 +1,6 @@
 import { DAY_SECONDS } from './simulation'
 import { saveWorld, worldId, type Save } from './saves'
+import type { IceReport } from './ice'
 import { route } from './turn'
 import { LinkMetrics } from './roomMetrics'
 import { voiceBus, prefix } from './voiceBus'
@@ -112,6 +113,7 @@ type Events = {
 }
 export function createRoom(local: Game, game: Game, events: Events, desktopHost = false) {
   const links = new Set<Link>()
+  let latest: IceReport | undefined
   let pending: Link | undefined, upstream: Link | undefined
   let manual: (Link & { pc: RTCPeerConnection; signal: Signal }) | undefined
   let listing: Listing | undefined, lookup: AbortController | undefined
@@ -383,6 +385,9 @@ export function createRoom(local: Game, game: Game, events: Events, desktopHost 
         },
         events.listingStatus,
         session,
+        (report) => {
+          latest = report
+        },
       )
       if (controller.signal.aborted) {
         entry.stop()
@@ -407,11 +412,17 @@ export function createRoom(local: Game, game: Game, events: Events, desktopHost 
       if (lookup === controller) lookup = undefined
     }
   }
-  async function joinCode(code: string, hero: Hero, stage: (s: JoinStage) => void) {
+  async function joinCode(
+    code: string,
+    hero: Hero,
+    stage: (s: JoinStage) => void,
+    lan = false,
+    progress?: (report: IceReport) => void,
+  ) {
     if (listing || lookup || links.size) throw Error('busy')
     const controller = (lookup = new AbortController())
     try {
-      const { wire, id } = await findRoom(code, hero, controller.signal, stage)
+      const { wire, id } = await findRoom(code, hero, controller.signal, stage, lan, progress)
       if (controller.signal.aborted) {
         wire.close()
         throw Error('cancel')
@@ -568,6 +579,9 @@ export function createRoom(local: Game, game: Game, events: Events, desktopHost 
     },
     pause() {
       if (dedicated) paused = !paused
+    },
+    get latest() {
+      return latest
     },
     get dedicated() {
       return dedicated

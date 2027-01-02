@@ -1,4 +1,5 @@
 import { cloudRelay } from './turn'
+import { iceReport, prepareIce, type IceReport } from './ice'
 import { answer, verify, worldId } from './saves'
 import { keepListing, retryJoin, type JoinStage } from './roomRecovery'
 import type { Peer, DataConnection } from 'peerjs'
@@ -45,9 +46,9 @@ export async function invitationServers(online: boolean): Promise<RTCIceServer[]
 export type Wire = { channel: RTCDataChannel; close: () => void; transport?: RTCPeerConnection }
 export type Listing = { code: string; readonly restoring: boolean; stop: () => void }
 
-async function register(id: string, signal: AbortSignal) {
+async function register(id: string, signal: AbortSignal, lan = false) {
   const { Peer, util } = await import('peerjs')
-  const iceServers = servers(util.defaultConfig.iceServers, await cloudRelay())
+  const iceServers = lan ? [] : servers(util.defaultConfig.iceServers, await cloudRelay())
   signal.throwIfAborted()
   const peer = new Peer(id, { config: { iceServers } })
   return new Promise<Peer>((resolve, reject) => {
@@ -83,6 +84,7 @@ export async function listRoom(
   lost: () => void,
   status: (retrying: boolean) => void,
   world?: string,
+  incoming?: (report: IceReport) => void,
 ): Promise<Listing> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = randomCode()
@@ -124,7 +126,9 @@ export async function listRoom(
         conn.close()
         return
       }
-      welcome(conn)
+      const report = iceReport()
+      incoming?.(report)
+      welcome(conn, report)
       // Only dial back the actual signalling sender, never an address supplied in metadata.
       if (conn.metadata?.retry === true && /^ember-guest-\d{1,10}(-\d{1,10}){3}$/.test(conn.peer)) {
         const back = peer.connect(conn.peer, {
@@ -132,10 +136,11 @@ export async function listRoom(
           serialization: 'raw',
           reliable: true,
         })
-        if (back) welcome(back)
+        if (back) welcome(back, report)
       }
     })
-    function welcome(conn: DataConnection) {
+    function welcome(conn: DataConnection, report: IceReport) {
+      prepareIce(conn, report)
       let timer = setTimeout(() => conn.close(), 32000)
       conn.on('close', () => clearTimeout(timer))
       conn.once('data', (hello) => {
@@ -182,11 +187,21 @@ export async function findRoom(
   hero: Hero,
   signal: AbortSignal,
   stage: (s: JoinStage) => void = () => {},
+  lanFirst = false,
+  progress?: (report: IceReport) => void,
 ) {
   const target = normalizeCode(code)
   if (!target) throw Error('invalid')
   let attempt = 0
-  return retryJoin(signal, stage, () => dial(target, hero, signal, stage, attempt++ > 0))
+  return retryJoin(signal, stage, () => {
+    const retry = attempt++ > 0
+    const report = iceReport(lanFirst && !retry)
+    const changed = () => {
+      if (!signal.aborted && attempt === (retry ? 2 : 1)) progress?.(report)
+    }
+    changed()
+    return dial(target, hero, signal, stage, retry, report, changed)
+  })
 }
 async function dial(
   target: string,
@@ -194,11 +209,14 @@ async function dial(
   signal: AbortSignal,
   stage: (s: JoinStage) => void,
   retry: boolean,
+  report: IceReport,
+  changed: () => void,
 ) {
   stage('service')
   const peer = await register(
     'ember-guest-' + crypto.getRandomValues(new Uint32Array(4)).join('-'),
     signal,
+    report.lan,
   )
   return new Promise<{ wire: Wire; id: number }>((resolve, reject) => {
     let requested = false,
@@ -265,11 +283,12 @@ async function dial(
     watch(outgoing)
     function watch(candidate: DataConnection) {
       attempts.add(candidate)
+      prepareIce(candidate, report, changed)
       candidate.peerConnection?.addEventListener('signalingstatechange', () => {
         if (!settled && !requested && !responded && candidate.peerConnection?.remoteDescription) {
           responded = true
           clearTimeout(timer)
-          timer = setTimeout(() => fail('timeout'), retry ? 16000 : 8500)
+          timer = setTimeout(() => fail('timeout'), retry ? 16000 : report.lan ? 4000 : 8500)
           stage(retry ? 'reverse' : 'path')
         }
       })

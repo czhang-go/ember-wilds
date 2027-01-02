@@ -1,3 +1,4 @@
+import type { IceReport } from './ice'
 import { desktopHost } from './device'
 import { worlds, readSave, type Save } from './saves'
 import { normalizeCode, roomLink } from './roomCode'
@@ -9,6 +10,30 @@ import { en, tr } from './i18n'
 import './lobby.css'
 
 const t = (zh: string, eng: string) => (en ? eng : zh)
+function diagnostics(r: IceReport) {
+  const types = (set: Set<string>) =>
+    [
+      set.has('host') ? t('本地', 'Local') : '',
+      set.has('srflx') ? t('公网', 'Public') : '',
+      set.has('relay') ? t('中继', 'Relay') : '',
+    ]
+      .filter(Boolean)
+      .join(' / ') || '—'
+  return [
+    r.lan ? t('同网优先', 'Same Wi-Fi') : t('自动连接', 'Auto'),
+    t('本机地址类型 ', 'This device · ') + types(r.local),
+    t('对方地址类型 ', 'Other device · ') + types(r.remote),
+    t('数据通道 ', 'Game link · ') +
+      (r.open
+        ? t('已连通', 'Open')
+        : r.answered
+          ? t('已收到回应，未连通', 'Peer found, not open')
+          : t('等待连接', 'Waiting')),
+    r.queued ? t('已暂存提前到达的地址 ', 'Early addresses buffered · ') + r.queued : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
 export const partyLabel = () => t('好友联机', 'Play with friends')
 export function lobby(
   room: Room,
@@ -229,6 +254,8 @@ export function lobby(
     })
   }
   let lastCode = ''
+  const reports: IceReport[] = []
+  const summary = () => reports.map(diagnostics).join('\n\n')
   function codeError(e: unknown) {
     if (!current()) return
     const reason = e instanceof Error ? e.message : 'service'
@@ -236,6 +263,19 @@ export function lobby(
     reset()
     const input = dlg.querySelector<HTMLInputElement>('#room-input')
     if (input && lastCode) input.value = lastCode
+    if (reports.length) {
+      const log = el('small', summary())
+      log.className = 'ice-log'
+      input?.closest('.join-code-row')?.after(log)
+      if (reports.some((r) => r.answered && !r.open))
+        log.textContent +=
+          '\n' +
+          t(
+            '同一 Wi-Fi 下请检查电脑浏览器的本地网络权限，并确认路由器允许设备互访。',
+            'On the same Wi-Fi, check local network access on the PC and whether devices can reach each other.',
+          )
+      log.scrollIntoView({ block: 'center' })
+    }
     const errors: Record<string, string> = {
       duplicate: t(
         '这个角色已在线。刚断线请稍等几秒再加入。',
@@ -374,6 +414,11 @@ export function lobby(
       input.autocapitalize = 'characters'
       input.spellcheck = false
       input.enterKeyHint = 'go'
+      const pref = el('label')
+      const lan = el('input', '', pref)
+      lan.type = 'checkbox'
+      lan.id = 'prefer-lan'
+      pref.append(t(' 同一 Wi-Fi 优先，失败后自动尝试外网', ' Try same Wi-Fi first, then online'))
       input.oninput = () => {
         const upper = input.value.toUpperCase()
         if (upper !== input.value) input.value = upper
@@ -392,20 +437,31 @@ export function lobby(
         lastCode = code
         busyCode()
         const progress = box.querySelector('b')!
+        const log = el('small')
+        log.className = 'ice-log'
         progress.setAttribute('role', 'status')
         try {
-          await room.joinCode(code, selected, (phase) => {
-            progress.textContent = {
-              service: t('连接房间码服务…', 'Reaching room service…'),
-              connecting: t('正在寻找房主并建立连接…', 'Connecting to the host…'),
-              reverse: t('正在尝试双向连接…', 'Trying both ways…'),
-              path: t('房主已回应，正在测试连接…', 'Host found. Checking the link…'),
-              retry: t('首次连接未成功，正在自动重试一次…', 'Trying again…'),
-              identity: t('正在验证本机的角色身份…', 'Checking your hero…'),
-              admitting: t('已连上，等待房主确认…', 'Waiting for the host…'),
-              sync: t('已入队，正在同步地图…', 'Loading the map…'),
-            }[phase]
-          })
+          await room.joinCode(
+            code,
+            selected,
+            (phase) => {
+              progress.textContent = {
+                service: t('连接房间码服务…', 'Reaching room service…'),
+                connecting: t('正在寻找房主并建立连接…', 'Connecting to the host…'),
+                reverse: t('正在尝试双向连接…', 'Trying both ways…'),
+                path: t('房主已回应，正在测试连接…', 'Host found. Checking the link…'),
+                retry: t('首次连接未成功，正在自动重试一次…', 'Trying again…'),
+                identity: t('正在验证本机的角色身份…', 'Checking your hero…'),
+                admitting: t('已连上，等待房主确认…', 'Waiting for the host…'),
+                sync: t('已入队，正在同步地图…', 'Loading the map…'),
+              }[phase]
+            },
+            lan.checked,
+            (report) => {
+              if (!reports.includes(report)) reports.push(report)
+              log.textContent = summary()
+            },
+          )
         } catch (e) {
           codeError(e)
         }
@@ -662,4 +718,10 @@ export function showMetrics(room: Room, game: Game, now: number, step: number, h
     ])
   }
   panel.append(table)
+  if (room.latest) {
+    const log = document.createElement('small')
+    log.className = 'ice-log'
+    log.textContent = t('最近一次加入请求', 'Last join request') + ' · ' + diagnostics(room.latest)
+    panel.append(log)
+  }
 }
