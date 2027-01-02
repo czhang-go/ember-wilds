@@ -1,3 +1,4 @@
+import { uploadInstances } from './instances'
 import * as T from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { randomStream, tau } from '../math'
@@ -231,8 +232,7 @@ class Batch {
     this.mesh.setColorAt(i, color)
   }
   end() {
-    this.mesh.instanceMatrix.needsUpdate = true
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
+    uploadInstances(this.mesh)
   }
 }
 

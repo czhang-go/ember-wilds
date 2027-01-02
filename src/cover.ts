@@ -1,7 +1,31 @@
+import Flatbush from 'flatbush'
 import { inBounds } from './terrain'
 type Point = { x: number; y: number }
 export type Cover = Point & { hp: number; type: string; size: number }
 export const radius = (o: Cover) => (o.type === '木' ? 12 : o.type === '工坊' ? 53 : 28) * o.size
+
+// Only the ECS world list has stationary positions and radii. Short navigation
+// lists and temporary subsets stay on the allocation-free linear path.
+const lookups = new WeakMap<Cover[], () => Flatbush>()
+export function indexCover(nodes: Cover[]) {
+  let tree: Flatbush | undefined
+  lookups.set(nodes, () => {
+    if (!tree) {
+      const next = new Flatbush(nodes.length)
+      for (const n of nodes) {
+        const r = radius(n)
+        next.add(n.x - r, n.y - r, n.x + r, n.y + r)
+      }
+      next.finish()
+      tree = next
+    }
+    return tree
+  })
+  // Removal can reorder the entire query. Defer rebuilding until after bulk edits.
+  return () => {
+    tree = undefined
+  }
+}
 
 // Return the first point of contact, including when a fast shot crosses a whole trunk.
 export function contact(a: Point, b: Point, o: Point, r: number) {
@@ -20,6 +44,21 @@ export function contact(a: Point, b: Point, o: Point, r: number) {
 }
 export function obstruction(a: Point, b: Point, nodes: Cover[], margin = 2) {
   let first = Infinity
+  const lookup = nodes.length >= 64 && lookups.get(nodes)
+  if (lookup) {
+    const ids = lookup().search(
+      Math.min(a.x, b.x) - margin,
+      Math.min(a.y, b.y) - margin,
+      Math.max(a.x, b.x) + margin,
+      Math.max(a.y, b.y) + margin,
+    )
+    for (const i of ids) {
+      const n = nodes[i]
+      // Chopping and regrowth change health but never the indexed footprint.
+      if (n.hp > 0) first = Math.min(first, contact(a, b, n, radius(n) + margin))
+    }
+    return first
+  }
   for (const n of nodes) {
     if (n.hp <= 0) continue
     const r = radius(n) + margin

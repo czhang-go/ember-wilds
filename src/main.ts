@@ -4,6 +4,7 @@ import { towers, towerName } from './towers'
 import { weaponName, weaponHit, type Weapon } from './weapons'
 import { gearPanel } from './gear'
 import { bosses, bossTypes } from './bosses'
+import { gameSound } from './sound'
 import { screenButton } from './fullscreen'
 import { dens, armorBonus, relics } from './hunts'
 import { tr, en, switchLanguage } from './i18n'
@@ -135,6 +136,7 @@ dlg.addEventListener('close', () => {
   }
 })
 const showScreenButton = screenButton()
+const sound = gameSound()
 const languageButton = el('language')
 languageButton.onclick = () => {
   const selected = dlg.querySelector<HTMLElement>('[data-hero][aria-pressed=true]')?.dataset.hero as
@@ -322,6 +324,7 @@ function menu(page = 'craft', selected?: Hero) {
         (en ? 'Damage ' : '累计伤害 ') +
         arena.damage,
     )
+    sound.show(el('info'))
     if (!arena.result) btn(en ? 'Keep going' : '继续练习', '', () => dlg.close())
     btn(en ? 'Retry' : '再练一次', '', startRound)
     btn(en ? 'Change gear' : '重新选装', '', () => menu('arena'))
@@ -464,7 +467,7 @@ function menu(page = 'craft', selected?: Hero) {
     if (initial) applyName(game)
     nameField(el('info'), game)
     if (initial) box.querySelector('.begin')!.after(practiceEntry(p.hero))
-    if (mobile && initial) showScreenButton(el('info'))
+    sound.show(el('info'), mobile && initial ? showScreenButton : undefined)
     return
   }
   if (over) {
@@ -578,7 +581,7 @@ function menu(page = 'craft', selected?: Hero) {
     }
     if (!stress && !query.get('trial') && !room.connected && !room.waiting && !room.code)
       el('info').prepend(practiceEntry(p.hero))
-    showScreenButton(el('info'))
+    sound.show(el('info'), showScreenButton)
     el('info').insertAdjacentHTML(
       'beforeend',
       en
@@ -950,6 +953,7 @@ if (!touch) {
   }
 }
 function paint(state = game.read()) {
+  sound.sample(state)
   const preview = touch
     ? touch.preview(state)
     : state.placing === '墙' && wallStart

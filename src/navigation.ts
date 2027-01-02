@@ -1,5 +1,5 @@
 import { limitX, limitY, inBounds, nearestBridge, river, blocked, cliff, terrainRoute } from './terrain'
-import { clear, obstruction, detour, slide, type Cover } from './cover'
+import { indexCover, clear, obstruction, detour, slide, type Cover } from './cover'
 import type { Point, Entity, registry } from './ecs'
 import { tau, clamp, dist, pos, along } from './math'
 
@@ -9,8 +9,13 @@ export function navigation(ecs: ReturnType<typeof registry>) {
   const nodes = ecs.cover,
     cells = new Map<number, Cover[]>()
   const coverQuery = ecs.world.with('size', 'hp')
-  coverQuery.onEntityAdded.subscribe(() => cells.clear())
-  coverQuery.onEntityRemoved.subscribe(() => cells.clear())
+  const invalidate = indexCover(nodes)
+  function changed() {
+    cells.clear()
+    invalidate()
+  }
+  coverQuery.onEntityAdded.subscribe(changed)
+  coverQuery.onEntityRemoved.subscribe(changed)
   function nearby(o: Point) {
     const size = 240,
       i = Math.floor(o.x / size),

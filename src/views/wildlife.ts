@@ -1,3 +1,4 @@
+import { uploadInstances } from './instances'
 import { leapProgress } from '../hornKing'
 import { kingModel } from './king'
 import { wildBoss } from '../bosses'
@@ -241,13 +242,7 @@ export class WildlifeView {
       this.pose(fall.mob, p, t, 0, motion)
       if (motion.after >= 0 && motion.after < 0.48) this.impact(fall.mob, motion.after)
     }
-    for (const m of this.batches) {
-      m.visible = m.count > 0
-      if (!m.visible) continue
-      m.instanceMatrix.needsUpdate = true
-      m.geometry.getAttribute('instanceFade').needsUpdate = true
-      if (m.instanceColor) m.instanceColor.needsUpdate = true
-    }
+    for (const m of this.batches) uploadInstances(m)
   }
   private impact(o: Mob, age: number) {
     const king = o.type === '王',

@@ -16,9 +16,11 @@
     "stress:party": "node --import tsx scripts/stressParty.ts"
   },
   "dependencies": {
+    "flatbush": "4.10.0",
     "miniplex": "^2.0.0",
     "peerjs": "^1.5.5",
-    "three": "~0.180.0"
+    "three": "~0.180.0",
+    "zzfx": "1.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

@@ -1,3 +1,4 @@
+import { uploadInstances } from './views/instances'
 import { center, arenaRadius } from './den'
 import { dens, ranks, type Drop } from './hunts'
 import { landmarks } from './views/landmarks'
@@ -429,10 +430,7 @@ export class World {
       this.add('shard', shot.color ?? 0xff2821, 0, 24, 0, 12, 12, 36)
       this.add('shard', shot.color ? 0xfff6c1 : 0xffac32, 0, 24, -10, 8, 8, 25)
     }
-    for (const m of this.batches.values()) {
-      m.instanceMatrix.needsUpdate = true
-      if (m.instanceColor) m.instanceColor.needsUpdate = true
-    }
+    for (const m of this.batches.values()) uploadInstances(m)
     r.info.reset()
     this.water.reflect(r, this.scene, cam, this.ground, t)
     r.render(this.scene, cam)

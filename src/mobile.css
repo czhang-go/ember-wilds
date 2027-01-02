@@ -502,3 +502,19 @@ dialog[data-page='garage'] #items small {
 .mobile dialog button {
   touch-action: manipulation;
 }
+.play-settings {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.play-settings #fullscreen,
+#sound {
+  flex: 1;
+  min-height: 44px;
+  margin: 0;
+}
+#sound[aria-pressed='true'] {
+  color: #a6f1c9;
+  border-color: #69be9c;
+  background: #174039;
+}
