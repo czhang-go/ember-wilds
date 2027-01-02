@@ -10,6 +10,7 @@ import {
   captureChance,
   type GateAction,
 } from './den'
+import { cleanName, playerTag } from './playerName'
 import { verifyTrial } from './portals'
 import { towers } from './towers'
 import { weaponName, weaponHit, forge, forged, type Weapon } from './weapons'
@@ -413,6 +414,7 @@ export function createGame(
     }
     if (visitor) {
       for (const key of [
+        'nickname',
         'lv',
         'gun',
         'max',
@@ -1189,7 +1191,7 @@ export function createGame(
         actor.hp = actor.max
         actor.reviveAt = undefined
         actor.goldLost = undefined
-        say('P' + actor.seat + ' 在营地复活', 'P' + actor.seat + ' is back at camp')
+        say(playerTag(actor) + ' 在营地复活', playerTag(actor) + ' is back at camp')
       }
     for (const o of ecs.mortal)
       if (!alive(o) && !o.companion && o !== base && o.type !== '游侠') world.remove(o)
@@ -2066,6 +2068,9 @@ export function createGame(
     countdown,
     press,
     equip,
+    rename(value: string) {
+      p.nickname = cleanName(value) || undefined
+    },
     chooseHero,
     canChooseHero,
     cast,

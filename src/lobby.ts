@@ -1,6 +1,7 @@
 import { normalizeCode } from './roomCode'
 import type { Game } from './simulation'
 import type { Room } from './room'
+import { playerTag } from './playerName'
 import { roster, heroes, type Hero } from './heroes'
 import { en, tr } from './i18n'
 import './lobby.css'
@@ -45,7 +46,7 @@ export function lobby(
     room.connected
       ? party
           .map(
-            (o) => 'P' + o.seat + ' ' + tr(heroes[o.hero].name) + (p === o ? t('（你）', ' (you)') : ''),
+            (o) => playerTag(o) + ' ' + tr(heroes[o.hero].name) + (p === o ? t('（你）', ' (you)') : ''),
           )
           .join('   ·   ')
       : t('2–4 人合作守营', '2–4 players · Protect the fire'),

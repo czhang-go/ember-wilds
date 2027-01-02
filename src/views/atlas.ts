@@ -1,3 +1,4 @@
+import { playerTag } from '../playerName'
 import { dens, ranks, timeLeft, guardReward } from '../hunts'
 import { dist } from '../math'
 import { en, tr } from '../i18n'
@@ -204,9 +205,9 @@ export function drawAtlas(
       const side = actor.seat % 2 ? -1 : 1
       const dx = side * (Math.abs(actor.x) < 240 ? 300 : 165)
       const dy = actor.seat <= 2 ? -168 : 168
-      text(actor.x + dx, actor.y + dy, 'P' + actor.seat + (actor.hp > 0 ? '' : ' ×'), tone, 29)
+      text(actor.x + dx, actor.y + dy, playerTag(actor) + (actor.hp > 0 ? '' : ' ×'), tone, 29)
     }
-  text(state.p.x, state.p.y + 172, (en ? 'You ' : '你 ') + 'P' + state.p.seat, '#ffe38c', 29)
+  text(state.p.x, state.p.y + 172, (en ? 'You ' : '你 ') + playerTag(state.p), '#ffe38c', 29)
   const x = X(state.p.x),
     y = Y(state.p.y)
   disc(x, y, 16, '#ffde6870')

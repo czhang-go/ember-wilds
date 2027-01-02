@@ -347,3 +347,31 @@ html.mobile dialog[data-page='heroes'] .roster {
 #controls #hero-skills button.discard {
   --tone: #ff6655 !important;
 }
+dialog .player-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+  color: #ffdf9e;
+  font-weight: 600;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+#player-name {
+  flex: 1 1 125px;
+  min-width: 0;
+  border: 1px solid #608079;
+  border-radius: 9px;
+  color: #fff6db;
+  background: #0a2025;
+  padding: 7px 11px;
+  font-size: 16px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#player-name:focus {
+  outline: 2px solid #f1c477;
+}
+#player-name::placeholder {
+  color: #94ada9;
+}

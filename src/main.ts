@@ -7,6 +7,7 @@ import { bosses, bossTypes } from './bosses'
 import { screenButton } from './fullscreen'
 import { dens, armorBonus, relics } from './hunts'
 import { tr, en, switchLanguage } from './i18n'
+import { applyName, nameField } from './nameField'
 import { heroSelect, skillBar } from './heroUI'
 import { heroes, skillKeys, type Hero } from './heroes'
 import { materials, symbols, shortfall, unit } from './economy'
@@ -50,6 +51,7 @@ let active = !!stress || query.get('trial') === 'valley',
   speed = 1,
   clock = 0
 function setup() {
+  applyName(game)
   if (stress) loadScenario(game, stress)
   else {
     const trial = query.get('trial')
@@ -83,6 +85,7 @@ let invitation = location.hash.startsWith('#join=') ? location.hash.slice(6) : '
 if (invitation) history.replaceState(null, '', location.pathname + location.search)
 const room = createRoom(local, game, {
   connected(byCode) {
+    if (room.guest) applyName(game)
     active = true
     speed = 1
     initial = false
@@ -175,6 +178,7 @@ function startRound() {
   speed = 1
   touch?.reset()
   Object.assign(game, createArena(practice, input))
+  applyName(game)
   document.body.classList.add('practicing')
   arenaTools.hidden = false
   arenaTools.replaceChildren()
@@ -410,6 +414,7 @@ function menu(page = 'craft', selected?: Hero) {
   }
   if (page === 'lobby' && !over) {
     el('close').hidden = true
+    if (initial) applyName(game)
     lobby(
       room,
       game,
@@ -439,6 +444,7 @@ function menu(page = 'craft', selected?: Hero) {
         } else dlg.close()
       },
     )
+    if (initial) nameField(el('info'), game)
     return
   }
   if (page === 'heroes' && !over) {
@@ -455,6 +461,8 @@ function menu(page = 'craft', selected?: Hero) {
       selected,
       initial ? (id) => menu('lobby', id) : undefined,
     )
+    if (initial) applyName(game)
+    nameField(el('info'), game)
     if (initial) box.querySelector('.begin')!.after(practiceEntry(p.hero))
     if (mobile && initial) showScreenButton(el('info'))
     return

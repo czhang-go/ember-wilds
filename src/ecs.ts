@@ -117,6 +117,7 @@ export type Player = Entity &
     rangedWeapon: 'shot' | 'triple'
     relics: Relic[]
     seat: number
+    nickname?: string
     hero: Hero
     fields: Field[]
     fireballs: Fireball[]

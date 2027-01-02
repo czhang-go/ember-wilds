@@ -1,3 +1,4 @@
+import { playerTag } from './playerName'
 import { center, arenaRadius, denRadius, pullTime } from './den'
 import { weaponName } from './weapons'
 import type { SkillAim } from './skillStick'
@@ -171,6 +172,21 @@ function label(
   c.textAlign = align
   c.textBaseline = 'middle'
   c.fillText(typeof s === 'string' ? tr(s) : String(s), x, y)
+}
+function nameLabel(
+  s: string,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+  width: number,
+  align: CanvasTextAlign = 'center',
+) {
+  c.font = '600 ' + size + 'px system-ui,"PingFang SC",sans-serif'
+  c.textAlign = align
+  c.textBaseline = 'middle'
+  c.fillStyle = color
+  c.fillText(s, x, y, width)
 }
 function textWidth(text: string, size: number) {
   c.font = '600 ' + size + 'px system-ui,"PingFang SC",sans-serif'
@@ -904,6 +920,12 @@ export function draw(
         c.restore()
       }
     }
+    if (actor === p && actor.nickname && (mobile || arena)) {
+      const a = project(actor, p, state.driver === actor && tank ? 190 + altitude(tank) : 119)
+      const w = Math.min(110, textWidth(actor.nickname, 12) + 14)
+      rect(a.x - w / 2, a.y - 9, w, 18, '#10252bd9', 6)
+      nameLabel(actor.nickname, a.x, a.y, 12, '#ffdf9e', w - 10)
+    }
     if (actor !== p) {
       const a = screen(actor)
       const x = Math.max(33, Math.min(W - 33, a.x)),
@@ -911,16 +933,17 @@ export function draw(
       const tone = ['', '#82f7dc', '#72e5ff', '#ffadf9', '#b9ff82'][actor.seat]
       bar(x - 19, y, 38, 5, actor.hp / actor.max, tone)
       const far = x !== a.x || a.y < 0 || a.y > H
-      label(
+      nameLabel(
         arena
           ? en
             ? 'Friend'
             : '陪练'
-          : 'P' + actor.seat + (far ? ' · ' + Math.round(dist(actor, p) / 10) + 'm' : ''),
-        x,
+          : playerTag(actor) + (far ? ' · ' + Math.round(dist(actor, p) / 10) + 'm' : ''),
+        clamp(x, 68, W - 68),
         y - 10,
         12,
         tone,
+        128,
       )
       if (actor.fields.length || actor.fireballs.length)
         magic(
@@ -1509,12 +1532,13 @@ function hud(state: Snapshot, speed: number, active: boolean) {
   oval(66, 63, 31, 31, '#456251')
   at(66, 63, 1, () => face(c, p.hero))
   button(22, 20, 255, 86, 'v')
-  label(
-    (state.party.length > 1 ? 'P' + p.seat + ' · ' : '') + tr(heroes[p.hero].name),
+  nameLabel(
+    (state.party.length > 1 ? 'P' + p.seat + ' · ' : '') + (p.nickname || tr(heroes[p.hero].name)),
     110,
     43,
     18,
     cream,
+    98,
     'left',
   )
   label('Lv. ' + p.lv, 255, 43, 15, gold, 'right')

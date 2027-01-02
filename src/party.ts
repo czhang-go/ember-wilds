@@ -1,3 +1,4 @@
+import { cleanName } from './playerName'
 import { scene } from './den'
 import { forged, type Weapon } from './weapons'
 import type { Controls, Mob, Point, Resource } from './ecs'
@@ -17,6 +18,7 @@ type Command =
   | ['skill', number, Point?]
   | ['collect', number]
   | ['hero', Hero]
+  | ['rename', string]
   | ['equip', Weapon]
   | ['buy', string, number[]]
   | ['gate', number, string]
@@ -111,6 +113,9 @@ export function command(game: Game, id: number, data: unknown) {
         break
       case 'equip':
         if (a === 'blade' || a === 'shot' || forged.includes(a)) game.equip(a)
+        break
+      case 'rename':
+        if (typeof a === 'string') game.rename(a)
         break
       case 'hero':
         if (roster.includes(a)) game.chooseHero(a)
@@ -316,6 +321,7 @@ export function decoder(nodes: Resource[], id: number) {
         actor.seat > 4
       )
         throw Error('Bad player')
+      actor.nickname = cleanName(actor.nickname) || undefined
       if (actor.work) actor.work.target = nodes[actor.work.node]
       if (actor.seat === id) {
         s.p = actor
@@ -427,6 +433,9 @@ export function guestController(local: Game, id: number, send: (cmd: Command) =>
       if (state.riding) return false
       send(['equip', id])
       return true
+    },
+    rename(value) {
+      send(['rename', cleanName(value)])
     },
     chooseHero(hero) {
       if (!local.canChooseHero()) return false
