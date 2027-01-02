@@ -58,8 +58,21 @@ async function store<T>(
       req.result.createObjectStore('keys')
       req.result.createObjectStore('worlds')
     }
-    req.onerror = () => reject(req.error)
-    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => {
+      opening = undefined
+      reject(req.error)
+    }
+    req.onsuccess = () => {
+      const connection = req.result
+      connection.onclose = () => {
+        opening = undefined
+      }
+      connection.onversionchange = () => {
+        opening = undefined
+        connection.close()
+      }
+      resolve(connection)
+    }
   }))
   return new Promise<T>((resolve, reject) => {
     const tx = db.transaction(name, write ? 'readwrite' : 'readonly')
@@ -88,13 +101,20 @@ const encode = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b)
 const decode = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 export async function answer(world: string, nonce: string) {
   const bytes = message(world, nonce)
-  let key: CryptoKeyPair = await store('keys', (s) => s.get(world))
+  // A mobile browser can close IndexedDB while the tab is suspended.
+  // Reopen once and re-read the existing key before considering a new one.
+  const lookup = () => store<CryptoKeyPair | undefined>('keys', (s) => s.get(world))
+  let key = await lookup().catch(async () => {
+    opening = undefined
+    return lookup()
+  })
   if (!key) {
     key = await crypto.subtle.generateKey(algorithm, false, ['sign', 'verify'])
     try {
       await store('keys', (s) => s.add(key, world), true)
     } catch {
-      key = await store('keys', (s) => s.get(world))
+      key = await lookup()
+      if (!key) throw Error('storage')
     }
   }
   return (

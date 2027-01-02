@@ -135,7 +135,7 @@ dialog[data-page='lobby'] #info b {
   -webkit-user-select: all;
   -webkit-touch-callout: default;
 }
-#items #copy-code {
+#items :is(#copy-code, #copy-room-link) {
   padding: 8px 16px;
   margin-top: 12px;
   color: #a8ffed;

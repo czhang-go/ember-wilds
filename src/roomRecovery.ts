@@ -51,7 +51,8 @@ export function keepListing(peer: Peer, changed: (retrying: boolean) => void, lo
   return stop
 }
 
-export type JoinStage = 'service' | 'connecting' | 'path' | 'retry' | 'admitting' | 'sync'
+export type JoinStage =
+  'service' | 'connecting' | 'path' | 'reverse' | 'retry' | 'admitting' | 'identity' | 'sync'
 export async function retryJoin<T>(
   signal: AbortSignal,
   stage: (s: JoinStage) => void,
@@ -62,7 +63,7 @@ export async function retryJoin<T>(
     return await join()
   } catch (error) {
     if (signal.aborted) throw Error('cancel')
-    if (!(error instanceof Error) || !['service', 'timeout', 'missing'].includes(error.message))
+    if (!(error instanceof Error) || !['service', 'timeout', 'path', 'missing'].includes(error.message))
       throw error
   }
   // Retry only before a hero was sent. Once admitted, the slot belongs to

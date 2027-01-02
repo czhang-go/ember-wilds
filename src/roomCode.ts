@@ -1,12 +1,18 @@
 import { answer, verify, worldId } from './saves'
 import { keepListing, retryJoin, type JoinStage } from './roomRecovery'
-import type { Peer } from 'peerjs'
+import type { Peer, DataConnection } from 'peerjs'
 import { roster, type Hero } from './heroes'
 
 // 32 symbols, no 0/O or 1/I. A room code is a short address, not a secret.
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export function randomCode() {
   return Array.from(crypto.getRandomValues(new Uint8Array(4)), (v) => alphabet[v % 32]).join('')
+}
+export function roomLink(site: string, code: string) {
+  const url = new URL(site)
+  url.search = ''
+  url.hash = 'room=' + code
+  return url.href
 }
 export function normalizeCode(raw: string) {
   const value = raw.trim()
@@ -108,7 +114,19 @@ export async function listRoom(
         conn.close()
         return
       }
-      const timer = setTimeout(() => conn.close(), 18000)
+      welcome(conn)
+      // Only dial back the actual signalling sender, never an address supplied in metadata.
+      if (conn.metadata?.retry === true && /^ember-guest-\d{1,10}(-\d{1,10}){3}$/.test(conn.peer)) {
+        const back = peer.connect(conn.peer, {
+          label: 'camp-retry',
+          serialization: 'raw',
+          reliable: true,
+        })
+        if (back) welcome(back)
+      }
+    })
+    function welcome(conn: DataConnection) {
+      let timer = setTimeout(() => conn.close(), 32000)
       conn.on('close', () => clearTimeout(timer))
       conn.once('data', (hello) => {
         if (!accepting || typeof hello !== 'string' || !roster.includes(hello as Hero))
@@ -121,6 +139,8 @@ export async function listRoom(
           if (!id || id === 'duplicate') setTimeout(() => conn.close(), 500)
         }
         if (!world) return admitPlayer()
+        clearTimeout(timer)
+        timer = setTimeout(() => conn.close(), 22000)
         const nonce = worldId()
         conn.once(
           'data',
@@ -131,7 +151,7 @@ export async function listRoom(
         )
         conn.send('identity:' + world + ':' + nonce)
       })
-    })
+    }
     return {
       code,
       stop,
@@ -151,16 +171,24 @@ export async function findRoom(
 ) {
   const target = normalizeCode(code)
   if (!target) throw Error('invalid')
-  return retryJoin(signal, stage, () => dial(target, hero, signal, stage))
+  let attempt = 0
+  return retryJoin(signal, stage, () => dial(target, hero, signal, stage, attempt++ > 0))
 }
-async function dial(target: string, hero: Hero, signal: AbortSignal, stage: (s: JoinStage) => void) {
+async function dial(
+  target: string,
+  hero: Hero,
+  signal: AbortSignal,
+  stage: (s: JoinStage) => void,
+  retry: boolean,
+) {
   stage('service')
   const peer = await register(
     'ember-guest-' + crypto.getRandomValues(new Uint32Array(4)).join('-'),
     signal,
   )
   return new Promise<{ wire: Wire; id: number }>((resolve, reject) => {
-    let requested = false
+    let requested = false,
+      responded = false
     let timer = setTimeout(() => fail('timeout'), 12000)
     let settled = false
     function clear() {
@@ -172,9 +200,15 @@ async function dial(target: string, hero: Hero, signal: AbortSignal, stage: (s: 
       if (settled) return
       clear()
       peer.destroy()
+      if (!requested && responded && kind === 'timeout') kind = 'path'
       reject(
         Error(
-          requested && kind !== 'cancel' && kind !== 'full' && kind !== 'storage' && kind !== 'duplicate'
+          requested &&
+            kind !== 'cancel' &&
+            kind !== 'full' &&
+            kind !== 'secure' &&
+            kind !== 'storage' &&
+            kind !== 'duplicate'
             ? 'host'
             : kind,
         ),
@@ -185,45 +219,91 @@ async function dial(target: string, hero: Hero, signal: AbortSignal, stage: (s: 
     }
     if (signal.aborted) return abort()
     signal.addEventListener('abort', abort)
-    peer.on('error', (e) =>
-      fail(e.type === 'peer-unavailable' ? 'missing' : e.type === 'webrtc' ? 'timeout' : 'service'),
-    )
-    peer.on('connection', (incoming) => incoming.close())
+    const address = roomAddress(target, location.origin)
+    const attempts = new Set<DataConnection>()
+    let conn: DataConnection
+    peer.on('error', (e) => {
+      if (requested || (retry && e.type === 'webrtc')) return
+      fail(e.type === 'peer-unavailable' ? 'missing' : e.type === 'webrtc' ? 'timeout' : 'service')
+    })
+    peer.on('connection', (incoming) => {
+      if (
+        !retry ||
+        requested ||
+        settled ||
+        incoming.peer !== address ||
+        incoming.label !== 'camp-retry' ||
+        incoming.serialization !== 'raw' ||
+        attempts.size >= 2
+      )
+        return incoming.close()
+      watch(incoming)
+    })
     peer.on('call', (call) => call.close())
     stage('connecting')
-    const conn = peer.connect(roomAddress(target, location.origin), {
+    const outgoing = peer.connect(address, {
       label: 'camp-v4',
       serialization: 'raw',
       reliable: true,
+      metadata: { retry },
     })
-    if (!conn) return fail('service')
-    conn.peerConnection?.addEventListener('signalingstatechange', () => {
-      if (!settled && !requested && conn.peerConnection?.remoteDescription) stage('path')
-    })
-    conn.once('error', () => fail('timeout'))
-    conn.once('open', () => {
-      if (settled) return
-      requested = true
-      clearTimeout(timer)
-      timer = setTimeout(() => fail('host'), 10000)
-      stage('admitting')
-      try {
-        conn.send(hero)
-      } catch {
-        fail('host')
+    if (!outgoing) return fail('service')
+    watch(outgoing)
+    function watch(candidate: DataConnection) {
+      attempts.add(candidate)
+      candidate.peerConnection?.addEventListener('signalingstatechange', () => {
+        if (!settled && !requested && !responded && candidate.peerConnection?.remoteDescription) {
+          responded = true
+          clearTimeout(timer)
+          timer = setTimeout(() => fail('timeout'), retry ? 16000 : 8500)
+          stage(retry ? 'reverse' : 'path')
+        }
+      })
+      function lost() {
+        if (!retry || candidate === conn) fail('timeout')
       }
-    })
-    conn.once('close', () => fail('timeout'))
+      candidate.once('error', lost)
+      candidate.once('close', lost)
+      candidate.once('open', () => {
+        if (settled || requested) return candidate.close()
+        requested = true
+        conn = candidate
+        // Only the first open channel can send a hero or receive a challenge.
+        for (const other of attempts) if (other !== candidate) other.close()
+        attempts.clear()
+        conn.on('data', receive)
+        clearTimeout(timer)
+        timer = setTimeout(() => fail('host'), 10000)
+        stage('admitting')
+        try {
+          conn.send(hero)
+        } catch {
+          fail('host')
+        }
+      })
+    }
     let challenged = false
     function receive(value: unknown) {
       if (settled) return
       if (typeof value === 'string' && value.startsWith('identity:') && value.length < 100) {
         if (challenged) return fail('host')
         challenged = true
+        if (!window.isSecureContext || !crypto.subtle) return fail('secure')
+        stage('identity')
+        clearTimeout(timer)
+        timer = setTimeout(() => fail('storage'), 12000)
         const [, world, nonce] = value.split(':')
         void answer(world, nonce)
           .then((proof) => {
-            if (!settled) conn.send(proof)
+            if (settled) return
+            clearTimeout(timer)
+            timer = setTimeout(() => fail('host'), 8000)
+            stage('admitting')
+            try {
+              conn.send(proof)
+            } catch {
+              fail('host')
+            }
           })
           .catch(() => fail('storage'))
         return
@@ -236,6 +316,5 @@ async function dial(target: string, hero: Hero, signal: AbortSignal, stage: (s: 
       peer.disconnect()
       resolve({ wire: { channel: conn.dataChannel, close: () => peer.destroy() }, id: Number(value) })
     }
-    conn.on('data', receive)
   })
 }

@@ -1,6 +1,6 @@
 import { desktopHost } from './device'
 import { worlds, readSave, type Save } from './saves'
-import { normalizeCode } from './roomCode'
+import { normalizeCode, roomLink } from './roomCode'
 import type { Game } from './simulation'
 import type { Room } from './room'
 import { playerTag } from './playerName'
@@ -242,6 +242,14 @@ export function lobby(
         'Already in the game. Wait a few seconds and try again.',
       ),
       save: t('存档无法载入，请检查版本。', 'Can’t load this save.'),
+      secure: t(
+        '专用房需要 HTTPS，请用电脑复制的房间链接打开。',
+        'Open the HTTPS room link from the host.',
+      ),
+      path: t(
+        '房主已回应，但网络未连通。请两台设备使用同一非访客 Wi-Fi，或切换手机网络。',
+        'Host found. Try the same home Wi-Fi or switch phone networks.',
+      ),
       storage: t('无法保存角色身份，请允许网站存储数据。', 'Allow site storage to keep your hero.'),
       missing: t('找不到房间，请核对网址和房间码。', 'Room not found. Check the site and code.'),
       full: t('房间已满，等有空位再试。', 'Room full. Try again later.'),
@@ -390,8 +398,10 @@ export function lobby(
             progress.textContent = {
               service: t('连接房间码服务…', 'Reaching room service…'),
               connecting: t('正在寻找房主并建立连接…', 'Connecting to the host…'),
+              reverse: t('正在尝试双向连接…', 'Trying both ways…'),
               path: t('房主已回应，正在测试连接…', 'Host found. Checking the link…'),
               retry: t('首次连接未成功，正在自动重试一次…', 'Trying again…'),
+              identity: t('正在验证本机的角色身份…', 'Checking your hero…'),
               admitting: t('已连上，等待房主确认…', 'Waiting for the host…'),
               sync: t('已入队，正在同步地图…', 'Loading the map…'),
             }[phase]
@@ -456,6 +466,20 @@ export function lobby(
       }
     })
     panel.append(copy)
+    const url = roomLink(location.href, code)
+    const share = button('copy-room-link', t('复制加入链接', 'Copy join link'), async () => {
+      try {
+        await navigator.clipboard.writeText(url)
+        share.textContent = t('已复制加入链接', 'Link copied')
+      } catch {
+        const input = el('input', '', panel)
+        input.readOnly = true
+        input.value = url
+        input.select()
+        share.disabled = true
+      }
+    })
+    panel.append(share)
     if (room.dedicated) return
     button('stop-code', t('关闭房间码', 'Turn off code'), () => {
       room.unlist()

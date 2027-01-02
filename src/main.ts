@@ -1,3 +1,4 @@
+import { normalizeCode } from './roomCode'
 import { voiceUI } from './voiceUI'
 import { arenaPicker } from './arenaUI'
 import { createArena, type ArenaSetup } from './simulation'
@@ -85,7 +86,8 @@ const touch = mobile
 const syncSkills = skillBar(act)
 let initial = !stress && !query.get('trial')
 let invitation = location.hash.startsWith('#join=') ? location.hash.slice(6) : ''
-if (invitation) history.replaceState(null, '', location.pathname + location.search)
+let sharedCode = location.hash.startsWith('#room=') ? normalizeCode(location.hash.slice(6)) : ''
+if (invitation || sharedCode) history.replaceState(null, '', location.pathname + location.search)
 const room = createRoom(
   local,
   game,
@@ -502,6 +504,12 @@ function menu(page = 'craft', selected?: Hero) {
       },
     )
     if (initial) nameField(el('info'), game)
+    const codeInput = dlg.querySelector<HTMLInputElement>('#room-input')
+    if (sharedCode && codeInput) {
+      codeInput.value = sharedCode
+      sharedCode = ''
+      codeInput.scrollIntoView({ block: 'center' })
+    }
     return
   }
   if (page === 'heroes' && !over) {
@@ -1099,7 +1107,7 @@ function frame(now: number) {
       const info = paint(room.present(state, performance.now()))
       if (state.arena?.result) menu('round')
       else if (initial) {
-        menu(invitation ? 'lobby' : openArena ? 'arena' : 'heroes')
+        menu(invitation || sharedCode ? 'lobby' : openArena ? 'arena' : 'heroes')
         openArena = false
       }
       meter.sample(elapsed, rendered - before, performance.now() - rendered, state, info, room.syncGap)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { findRoom, normalizeCode, randomCode, roomAddress } from '../src/roomCode'
+import { findRoom, normalizeCode, randomCode, roomAddress, roomLink } from '../src/roomCode'
 
 test('four-character room codes can be read aloud and entered in either case', () => {
   for (let i = 0; i < 256; i++) {
@@ -26,4 +26,10 @@ test('the same site resolves a code consistently and distinct sites have separat
   assert.notEqual(roomAddress('M4RT', 'https://other.pages.dev'), id)
   assert.notEqual(roomAddress('M4RT', site + ':4173'), id)
   assert.notEqual(roomAddress('M4RZ', site), id)
+})
+
+test('phone links use the host site without desktop settings or stale invites', () => {
+  const link = roomLink('https://game.example/play/?touch=0#join=old', 'M4RT')
+  assert.equal(link, 'https://game.example/play/#room=M4RT')
+  assert.equal(normalizeCode(new URL(link).hash.slice(6)), 'M4RT')
 })
